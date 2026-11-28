@@ -91,14 +91,50 @@ const compact = (n: number): string =>
 export const spend = (tokens?: number, usd?: number): string =>
   [tokens ? `${compact(tokens)} tok` : '', usd ? `~$${usd.toFixed(2)}` : ''].filter(Boolean).join(' · ')
 
-// Each card: a blank line, header, status and closing rule.
+// Below the active cards, two folded groups: teammates waiting for a message, then ended agents.
+export type Group = 'idle' | 'closed'
+export const GROUPS: Group[] = ['idle', 'closed']
+export const groupOf = (row: AgentRow): Group | undefined =>
+  FINISHED.has(row.status) ? 'closed' : row.status === 'idle' ? 'idle' : undefined
+
+// What the pane lists after the main card, in order: active cards, then each non-empty group's header and, open, its cards.
+export type Item = { row: AgentRow } | { group: Group; count: number; open: boolean }
+export const items = (rows: AgentRow[], open: Record<Group, boolean>): Item[] => [
+  ...rows.filter(row => !groupOf(row)).map(row => ({ row })),
+  ...GROUPS.flatMap(group => {
+    const members = rows.filter(row => groupOf(row) === group)
+    if (!members.length) return []
+    return [{ group, count: members.length, open: open[group] }, ...(open[group] ? members.map(row => ({ row })) : [])]
+  }),
+]
+
+// Each card: a blank line, header, status and closing rule. A group header: a blank line and its title.
 export const CARD_ROWS = 4
+export const GROUP_ROWS = 2
+export const heightOf = (item: Item): number => ('row' in item ? CARD_ROWS : GROUP_ROWS)
 
-// Cards that fit under the pinned count line.
-export const fitting = (bodyRows: number): number => Math.max(1, Math.floor((bodyRows - 1) / CARD_ROWS))
+// How many entries from `skip` fit under the pinned count line: at least one.
+export const fitting = (heights: number[], skip: number, bodyRows: number): number => {
+  let used = 0
+  let n = 0
+  for (const h of heights.slice(skip)) {
+    if (n && used + h > bodyRows - 1) break
+    used += h
+    n++
+  }
+  return Math.max(1, n)
+}
 
-// The first card shown after a scroll of `by` rows: whole cards, at least one per wheel tick, kept in range.
-export const scrolled = (skip: number, by: number, cards: number, bodyRows: number): number => {
+// The furthest first entry: the one from which the rest of the list just fits.
+export const lastStart = (heights: number[], bodyRows: number): number => {
+  let used = 0
+  let i = heights.length
+  while (i > 0 && used + heights[i - 1]! <= bodyRows - 1) used += heights[--i]!
+  return Math.max(0, Math.min(i, heights.length - 1))
+}
+
+// The first entry shown after a scroll of `by` rows: whole entries, at least one per wheel tick, kept in range.
+export const scrolled = (skip: number, by: number, heights: number[], bodyRows: number): number => {
   const step = Math.sign(by) * Math.max(1, Math.round(Math.abs(by) / CARD_ROWS))
-  return Math.min(Math.max(0, skip + step), Math.max(0, cards - fitting(bodyRows)))
+  return Math.min(Math.max(0, skip + step), lastStart(heights, bodyRows))
 }

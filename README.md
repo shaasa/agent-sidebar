@@ -20,7 +20,7 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 - **Elapsed time**, ticking only while the agent works.
 - **The tag** on the closing rule: `@name` for teammates, the agent type for subagents.
 - **Nested agents** marked with `↳`.
-- Active agents first, then finished ones, most recent first.
+- Active agents first. Below them, two folded groups: **Inactive** (teammates waiting for a message) and **Finished** (most recent first). Click a group's line to unfold it.
 - **Click a card's title** to jump to that agent's transcript; the main card takes you back.
 
 ### Tokens and cost

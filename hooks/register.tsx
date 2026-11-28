@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { AgentRow } from '../types'
-import { FINISHED, MAIN_COLOR, clip, colorOf, elapsed, fitting, justFinished, merge, rule, scrolled, spend } from './logic'
-import type { Palette } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, rule, scrolled, spend } from './logic'
+import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
 const TITLE = 'Agents'
@@ -12,7 +12,10 @@ const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
 const skip = atom({ plugin: 'agent-sidebar', key: 'skip' } as const, 0)
+const open = atom({ plugin: 'agent-sidebar', key: 'open' } as const, { idle: false, closed: false })
 const main = atom({ plugin: 'agent-sidebar', key: 'main' } as const, { status: 'idle', startedAt: 0 })
+
+const GROUP_TITLE: Record<Group, string> = { idle: 'Inactive', closed: 'Finished' }
 
 const LABEL: Record<AgentRow['status'], { icon: string; word: string; color: string }> = {
   pending: { icon: '○', word: 'queued', color: 'subtle' },
@@ -105,8 +108,8 @@ export const register: Register = (on, options) => {
 
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const cards = (await read($, rows)).length + 1
-    await update($, skip, old => scrolled(old, e.by, cards, e.bodyRows))
+    const heights = [CARD_ROWS, ...items(await read($, rows), await read($, open)).map(heightOf)]
+    await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
   })
 
@@ -117,11 +120,17 @@ export const register: Register = (on, options) => {
     const sessionUsd = await read($, total)
     const now = Math.max(await read($, clock), session.endedAt ?? 0, ...list.map(row => row.endedAt ?? 0))
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
-    const active = list.filter(row => !FINISHED.has(row.status)).length
-    const fit = fitting(e.props.scroll.bodyRows)
+    const folded = await read($, open)
+    const entries = items(list, folded)
+    const heights = [CARD_ROWS, ...entries.map(heightOf)]
+    const bodyRows = e.props.scroll.bodyRows
+    const closed = list.filter(row => groupOf(row) === 'closed').length
+    const idle = list.filter(row => groupOf(row) === 'idle').length
+    const active = list.length - closed - idle
     // Clamped again here: the list may have shrunk since the last scroll.
-    const first = Math.min(await read($, skip), Math.max(0, list.length + 1 - fit))
-    const below = Math.max(0, list.length + 1 - first - fit)
+    const first = Math.min(await read($, skip), lastStart(heights, bodyRows))
+    const fit = fitting(heights, first, bodyRows)
+    const below = Math.max(0, heights.length - first - fit)
 
     const card = (c: {
       key: string
@@ -172,7 +181,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Text bold>
-          {active} active · {list.length - active} finished
+          {active} active{idle ? ` · ${idle} inactive` : ''} · {closed} finished
           {first ? <Text dimColor> · ↑ {first}</Text> : null}
           {below ? <Text dimColor> · ↓ {below} more</Text> : null}
         </Text>
@@ -188,19 +197,35 @@ export const register: Register = (on, options) => {
             color: MAIN_COLOR[palette],
             open: view(),
           }),
-          ...list.map(row =>
+          ...entries.map(entry =>
+            'group' in entry ? (
+              <Box key={`group:${entry.group}`} marginTop={1}>
+                <Button
+                  label={`${entry.open ? 'Fold' : 'Unfold'} ${GROUP_TITLE[entry.group].toLowerCase()} agents`}
+                  plain
+                  onPress={async () => {
+                    await update($, open, old => ({ ...old, [entry.group]: !old[entry.group] }))
+                  }}
+                >
+                  <Text dimColor bold>
+                    {entry.open ? '▾' : '▸'} {GROUP_TITLE[entry.group]} ({entry.count})
+                  </Text>
+                </Button>
+              </Box>
+            ) : (
             card({
-              key: `agent:${row.id}`,
-              title: `${row.parentId ? '↳ ' : ''}${LABEL[row.status].icon} ${row.description}`,
-              kind: row.teammate ? 'teammate' : 'subagent',
-              status: row.status,
-              time: elapsed((row.endedAt ?? now) - row.startedAt),
+              key: `agent:${entry.row.id}`,
+              title: `${entry.row.parentId ? '↳ ' : ''}${LABEL[entry.row.status].icon} ${entry.row.description}`,
+              kind: entry.row.teammate ? 'teammate' : 'subagent',
+              status: entry.row.status,
+              time: elapsed((entry.row.endedAt ?? now) - entry.row.startedAt),
               // Tokens and cost before the type: a narrow pane cuts the end of the line.
-              extra: [spend(row.tokens, row.usd), row.name ? row.type : ''].filter(Boolean).join(' · '),
-              tag: row.name ? `@${row.name}` : row.type,
-              color: colorOf(row, palette),
-              open: view(row.id),
-            }),
+              extra: [spend(entry.row.tokens, entry.row.usd), entry.row.name ? entry.row.type : ''].filter(Boolean).join(' · '),
+              tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
+              color: colorOf(entry.row, palette),
+              open: view(entry.row.id),
+            })
+            ),
           ),
         ].slice(first, first + fit)}
       </Box>

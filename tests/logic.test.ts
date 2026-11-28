@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, clip, colorOf, elapsed, fitting, justFinished, merge, rule, scrolled, spend } from '../hooks/logic'
+import { PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -95,13 +95,31 @@ test('tokens and cost follow the engine and stay once the agent leaves its list'
   expect([rows[0]?.tokens, rows[0]?.usd]).toEqual([5000, 0.4])
 })
 
-test('the pane scrolls whole cards and stays in range', () => {
+test('the pane scrolls whole entries and stays in range', () => {
   // 21 rows: the count line and five cards of four rows.
-  expect(fitting(21)).toBe(5)
-  expect(fitting(3)).toBe(1)
-  expect(scrolled(0, 1, 8, 21)).toBe(1)
-  expect(scrolled(0, -1, 8, 21)).toBe(0)
-  expect(scrolled(2, 20, 8, 21)).toBe(3)
-  expect(scrolled(3, 1, 8, 21)).toBe(3)
-  expect(scrolled(0, 1, 4, 21)).toBe(0)
+  const cards = [4, 4, 4, 4, 4, 4, 4, 4]
+  expect(fitting(cards, 0, 21)).toBe(5)
+  expect(fitting(cards, 0, 3)).toBe(1)
+  expect(scrolled(0, 1, cards, 21)).toBe(1)
+  expect(scrolled(0, -1, cards, 21)).toBe(0)
+  expect(scrolled(2, 20, cards, 21)).toBe(3)
+  expect(scrolled(3, 1, cards, 21)).toBe(3)
+  expect(scrolled(0, 1, [4, 4, 4, 4], 21)).toBe(0)
+  // Group headers take two rows: three cards and two headers fit in 17.
+  expect(fitting([4, 4, 4, 2, 2], 0, 17)).toBe(5)
+  expect(lastStart([4, 4, 4, 4, 2, 2], 17)).toBe(1)
+})
+
+test('idle and ended agents fold into their groups under the active ones', () => {
+  const rows = merge([], [
+    agent('a', 'completed'),
+    agent('b', 'running'),
+    agent('c', 'idle', undefined, 'in_process_teammate'),
+    agent('d', 'killed'),
+  ], 0)
+  const shown = (open: { idle: boolean; closed: boolean }) =>
+    items(rows, open).map(item => ('row' in item ? item.row.id : `${item.group}:${item.count}`))
+  expect(shown({ idle: false, closed: false })).toEqual(['b', 'idle:1', 'closed:2'])
+  expect(shown({ idle: true, closed: true })).toEqual(['b', 'idle:1', 'c', 'closed:2', 'a', 'd'])
+  expect(items(rows, { idle: false, closed: false }).map(heightOf)).toEqual([4, 2, 2])
 })
