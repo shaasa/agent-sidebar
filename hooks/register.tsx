@@ -44,7 +44,12 @@ export const register: Register = (on, options) => {
           await update($, rows, () => after)
         }
         if (notifications) {
-          for (const row of justFinished(before, after)) {
+          const ended = justFinished(before, after)
+          // After a sleep many end at once: one summary instead of a burst of notifications.
+          if (ended.length > 3) {
+            await $.ui.notify(`✓ ${ended.length} agents finished`, { title: 'agent-sidebar' }).catch(() => undefined)
+          }
+          for (const row of ended.length > 3 ? [] : ended) {
             const label = LABEL[row.status]
             const time = elapsed((row.endedAt ?? now) - row.startedAt)
             // A system notification can fail (no channel, turned off): the pane still shows it.

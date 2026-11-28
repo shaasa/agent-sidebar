@@ -24,14 +24,19 @@ test('keeps the start and fixes the end only once', () => {
 
 test('active agents come before finished ones, most recent first', () => {
   let rows = merge([], [agent('a', 'running'), agent('b', 'running'), agent('c', 'running')], 0)
-  rows = merge(rows, [agent('a', 'completed')], 10)
-  rows = merge(rows, [agent('b', 'failed')], 20)
+  rows = merge(rows, [agent('a', 'completed'), agent('b', 'running'), agent('c', 'running')], 10)
+  rows = merge(rows, [agent('b', 'failed'), agent('c', 'running')], 20)
   expect(rows.map(row => row.id)).toEqual(['c', 'b', 'a'])
 })
 
 test('an agent gone from the list keeps its last seen status', () => {
   const rows = merge(merge([], [agent('a', 'completed')], 0), [], 50)
   expect(rows.map(row => row.id)).toEqual(['a'])
+})
+
+test('an active agent gone from the list counts as finished', () => {
+  const rows = merge(merge([], [agent('a', 'running'), agent('b', 'running')], 0), [agent('b', 'running')], 50)
+  expect(rows.map(row => [row.id, row.status, row.endedAt])).toEqual([['b', 'running', undefined], ['a', 'completed', 50]])
 })
 
 test('elapsed time reads in seconds, minutes and hours', () => {

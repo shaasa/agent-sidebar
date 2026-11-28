@@ -46,6 +46,12 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
       usd: info.cost?.usd ?? old?.usd,
     })
   }
+  // The engine drops a teammate's task as it ends, and a sleeping machine misses the last polls:
+  // an active row no longer listed has ended, or it would stay "running" for good.
+  const listed = new Set(live.map(info => info.id))
+  for (const row of byId.values()) {
+    if (!listed.has(row.id) && !FINISHED.has(row.status)) byId.set(row.id, { ...row, status: 'completed', endedAt: now })
+  }
   const all = [...byId.values()]
   const active = all.filter(row => !FINISHED.has(row.status))
   const done = all
