@@ -1,5 +1,8 @@
 # agent-sidebar
 
+[![reach](https://raw.githubusercontent.com/karanb192/awesome-claude-code-mods/main/badges/shaasa--agent-sidebar--agent-sidebar-reach.svg)](https://mods.aidojo.si/mods/shaasa--agent-sidebar--agent-sidebar/)
+[![validates](https://raw.githubusercontent.com/karanb192/awesome-claude-code-mods/main/badges/shaasa--agent-sidebar--agent-sidebar-validates.svg)](https://mods.aidojo.si/mods/shaasa--agent-sidebar--agent-sidebar/)
+
 A Claude Code mod that gives your **subagents and teammates** a side pane of their own, drawn in the style of **tmux**.
 
 When you run several agents at once, the transcript gets crowded and it is hard to tell who is doing what. `agent-sidebar` opens a pane beside the chat with one colored card per agent, separated by rules and labeled with a tag on the right, the same way tmux frames its panes:
