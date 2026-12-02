@@ -25,10 +25,14 @@ export type AgentRow = {
 // Each loop's tool calls, by agent id ('main' for the main session): how many so far, and those running now.
 export type ToolState = { calls: number; running: { id: string; name: string; since: number }[] }
 
+// What the engine tells of the main session beside its status: context share (0 to 1), prompt cache
+// expiry, model, and the plan's usage windows ("5h", "7d") with their percentage used.
+export type MainInfo = { context?: number; cacheUntil?: number; model?: string; limits?: { name: string; pct: number }[] }
+
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean> }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean> }
   }
 }

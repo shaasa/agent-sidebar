@@ -34,10 +34,10 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 
 | # | Info | Come appare | Da dove arriva | Stato |
 | --- | --- | --- | --- | --- |
-| M1 | **Contesto usato** | barretta come sugli agenti, a sinistra sul bordo in basso | `usage.context.percent` | da fare |
-| M2 | **Modello ed effort** | `· opus 5.5` accanto al titolo | `$.session.model()` | da fare |
-| M3 | **Scadenza della cache** | `cache 4m 12s` | `usage.promptCache.expiresAt` | da fare |
-| M4 | **Limiti d'uso** | `5h 42%` | `usage.rateLimits` (finestra 5 ore, settimanale) | da fare |
+| M1 | **Contesto usato** | barretta come sugli agenti, a sinistra sul bordo in basso | `usage.context.percent` | ✅ fatta |
+| M2 | **Modello** | `· opus 5.5` accanto al titolo (l'effort del main il motore non lo dà) | `$.session.model()` | ✅ fatta |
+| M3 | **Scadenza della cache** | `cache 4m 12s` | `usage.promptCache.expiresAt` | ✅ fatta |
+| M4 | **Limiti d'uso** | `5h 42%` | `usage.rateLimits` (finestra 5 ore, settimanale), opzione `limits` | ✅ fatta |
 | M5 | **Tool in corso** | `⚙ Bash 12s · 23 calls` | hook `tool.call` | ✅ fatta |
 | M6 | **Costo totale** | `~$1.84 total` | `usage.cost` | ✅ c'era già |
 
@@ -49,7 +49,7 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - **N. 4 — modello**: **accanto al titolo**, nell'intestazione, nel **colore della card**.
   - Nome corto: `claude-sonnet-5-5` → `sonnet 5.5`, poi l'effort se c'è.
   - Se lo spazio manca, si accorcia prima il titolo.
-  - Non sulla card della sessione principale: per lei il motore non dà questo dato.
+  - Anche sulla card del main (M2), senza effort.
 - **N. 8 — cache**: sulla riga di stato, dopo il tempo: `cache 4m 12s`, poi `cache expired`.
   - Solo per gli agenti **non finiti**.
   - Durata: 5 minuti o 1 ora, come dice il motore per l'ultima richiesta.
@@ -57,14 +57,14 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
   - Colorata nel colore della card **solo per la parte usata**, il resto grigio scuro; la **% scritta dentro**, al centro.
   - Resta anche sugli agenti finiti (è l'ultima lettura), non occupa righe in più.
   - Sparisce se il pannello è troppo stretto per starci accanto all'etichetta.
-  - Non sulla card del main: il motore non dà questo dato per la sessione.
+  - Anche sulla card del main (M1), dai dati della sessione.
 - **N. 3 — tool in corso**: sulla riga di stato, subito dopo lo stato, nel colore della card: `⚙ Bash 12s · 23 calls`.
   - Il tool è l'**ultimo partito** fra quelli in corso; il tempo dice da quanto gira: tanto tempo = agente **bloccato** lì.
   - Finito l'agente, resta solo il **numero di chiamate**.
   - C'è anche sulla card del **main**.
   - Il nome dei tool MCP si accorcia: `mcp__…__slack_send_message` → `slack_send_message`.
   - Il hook legge solo il nome del tool: non cambia né ferma la chiamata.
-- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, `context`, `tools`, tutte `true` di default.
+- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, `context`, `tools`, `limits`, tutte `true` di default.
 
 ## Demo finta (`/agent-sidebar demo`)
 - Scelta da Beatrice il 2026-12-02 al posto di una demo con subagenti veri: **istantanea, gratis, mostra tutti i casi**.
@@ -81,6 +81,7 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - **CA-5** `/agent-sidebar demo` mostra tutti gli stati e i casi limite; `demo off` li toglie. Test: `the demo shows every status…`, `demo agents sit among the real ones…`.
 - **CA-6** La barretta del contesto colora solo la parte usata e scrive la %. Test: `the context share follows the engine…`; a schermo: demo.
 - **CA-7** Il tool in corso compare col suo tempo e il conteggio; finito, resta il conteggio. Test: `the tool line shows…`; a schermo: demo.
+- **CA-8** La card del main mostra barretta del contesto, modello, cache e limiti d'uso. Test: `the main card reads…`; a schermo: sessione vera (la demo non tocca il main).
 - **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (21/21).
 
 ## Verifica manuale (Beatrice)
@@ -96,3 +97,4 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - 2026-12-02 — Aggiunta la n. 2, barretta del contesto sul bordo (opzione `context`), versione 0.7.0: validate ok, typecheck ok, 24 test verdi.
 - 2026-12-02 — Barretta del contesto spostata a sinistra sul bordo in basso, su richiesta di Beatrice.
 - 2026-12-02 — Aggiunta la n. 3, tool in corso e numero di chiamate (opzione `tools`), anche sul main: validate ok, typecheck ok, 26 test verdi.
+- 2026-12-02 — Fatte M1–M4 sulla card del main (opzione nuova `limits`; a riposo la cache del main si aggiorna ogni 5 secondi), versione 0.8.0: validate ok, typecheck ok, 27 test verdi.

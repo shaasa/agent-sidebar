@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow, ToolState } from '../types'
+import type { AgentRow, MainInfo, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -95,6 +95,23 @@ export const toolLine = (state: ToolState | undefined, now: number, active: bool
 // The share of the context window in use: the latest request's input plus the output so far.
 export const contextOf = (info: Pick<AgentInfo, 'tokenCount' | 'contextWindowSize'>): number | undefined =>
   info.contextWindowSize && info.tokenCount ? Math.min(1, info.tokenCount / info.contextWindowSize) : undefined
+
+// The main session's figures, from `$.session.usage()` and `$.session.model()`.
+const LIMIT_NAME: Record<string, string> = { five_hour: '5h', seven_day: '7d', spend_limit: 'spend' }
+export const mainInfo = (
+  usage: { context: { percent?: number }; promptCache?: { expiresAt?: number }; rateLimits: { kind: string; percentUsed: number }[] },
+  model: string | undefined,
+): MainInfo => ({
+  context: usage.context.percent !== undefined ? Math.min(1, usage.context.percent / 100) : undefined,
+  cacheUntil: usage.promptCache?.expiresAt,
+  model: model || undefined,
+  limits: usage.rateLimits.length
+    ? usage.rateLimits.map(limit => ({ name: LIMIT_NAME[limit.kind] ?? limit.kind, pct: Math.round(limit.percentUsed) }))
+    : undefined,
+})
+
+// "5h 42% · 7d 18%": how much of each usage window of the plan is gone.
+export const limitsLine = (limits?: MainInfo['limits']): string => (limits ?? []).map(limit => `${limit.name} ${limit.pct}%`).join(' · ')
 
 // The context bar on the closing rule: `cells` wide, the percentage in the middle,
 // split where the used part ends so it can be drawn in two colors.

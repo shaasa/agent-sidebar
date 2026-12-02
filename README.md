@@ -49,6 +49,14 @@ A `↳` before the symbol marks a **nested agent**: another subagent started it,
 - **Tool in use** on the status line, in the card's color: `⚙ Bash 12s · 23 calls`, the tool running now, for how long, and the tool calls so far. A long time on one tool means the agent is stuck on it. Once the agent is done, only the count stays. The main card shows it too.
 - Each one can be turned off with its option: `activity`, `model`, `cache`, `context`, `tools`.
 
+### The main card
+The main session's card shows the same kind of figures, from Claude Code's status line data:
+- **Context bar** for the main conversation, on the left of the closing rule.
+- **Model** next to the title.
+- **Prompt cache timer**: `cache 4m 12s`. It keeps counting while you are away from the keyboard, updated every 5 seconds.
+- **Plan usage**: `5h 42% · 7d 18%`, how much of the plan's 5-hour and 7-day windows is used. Only on plans that have them. Turn it off with the `limits` option.
+- **Tool in use** and the **session total cost**.
+
 ### Tokens and cost
 - **Tokens and estimated cost** on every card: `8.2k tok · ~$0.31`.
 - **The session total** on the main card: `~$1.84 total`.
@@ -111,6 +119,7 @@ Set them when you install, later in `/config`, or with:
 | `cache` | `true`, `false` | `true` |
 | `context` | `true`, `false` | `true` |
 | `tools` | `true`, `false` | `true` |
+| `limits` | `true`, `false` | `true` |
 
 ### Palette
 
@@ -150,7 +159,7 @@ claude plugin update agent-sidebar@agent-sidebar
 ### What each hook does
 | Hook | What it does |
 | --- | --- |
-| `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) and the session's cost estimate (`$.session.usage`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
+| `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. It reads only the tool's name: it changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
@@ -167,7 +176,8 @@ Every call the mod makes, and what it does:
 | --- | --- | --- |
 | `$.ui.notify` | Shows a system notification on your computer through Claude Code's notification channel. | Only to your own desktop, as above. |
 | `$.agent.list` | Reads the session's subagents and teammates. | No |
-| `$.session.usage` | Reads the session's cost estimate, the same as `/cost`. | No |
+| `$.session.usage` | Reads the session's cost estimate, context use, prompt cache and plan usage windows: the figures of `/cost` and the status line. | No |
+| `$.session.model` | Reads the main session's model. | No |
 | `$.clock.every`, `$.clock.now` | Run the once-a-second refresh and read the time. | No |
 | `$.command.register` | Adds the `/agent-sidebar` command. | No |
 | `$.state.get`, `$.state.set` | Keep what the pane shows in the session's memory. | No |

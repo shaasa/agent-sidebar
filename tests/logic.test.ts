@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, limitsLine, mainInfo, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -206,4 +206,15 @@ test('the tool line shows the latest tool running and the calls so far', () => {
 test('every demo agent has its tool calls', () => {
   const tools = demoTools(0)
   expect(demoRows(0).every(row => tools[row.id])).toBe(true)
+})
+
+test('the main card reads context, cache, model and the plan windows from the session', () => {
+  const info = mainInfo(
+    { context: { percent: 42 }, promptCache: { expiresAt: 9_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 42.4 }, { kind: 'seven_day', percentUsed: 18 }] },
+    'claude-opus-5-5',
+  )
+  expect(info).toEqual({ context: 0.42, cacheUntil: 9_000, model: 'claude-opus-5-5', limits: [{ name: '5h', pct: 42 }, { name: '7d', pct: 18 }] })
+  expect(limitsLine(info.limits)).toBe('5h 42% · 7d 18%')
+  expect(mainInfo({ context: {}, rateLimits: [] }, '')).toEqual({ context: undefined, cacheUntil: undefined, model: undefined, limits: undefined })
+  expect(limitsLine(undefined)).toBe('')
 })

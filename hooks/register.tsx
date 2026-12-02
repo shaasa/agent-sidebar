@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { AgentRow, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import type { AgentRow, MainInfo, ToolState } from '../types'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, limitsLine, mainInfo, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -10,6 +10,7 @@ const TITLE = 'Agents'
 
 const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
 const demo = atom({ plugin: 'agent-sidebar', key: 'demo' } as const, [])
+const sessionInfo = atom({ plugin: 'agent-sidebar', key: 'session' } as const, {} as MainInfo)
 const tools = atom({ plugin: 'agent-sidebar', key: 'tools' } as const, {} as Record<string, ToolState>)
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
@@ -39,6 +40,7 @@ export const register: Register = (on, options) => {
     cache: options.cache !== false,
     context: options.context !== false,
     tools: options.tools !== false,
+    limits: options.limits !== false,
   }
   const height = heightOf(show.activity)
 
@@ -73,12 +75,17 @@ export const register: Register = (on, options) => {
               .catch(() => undefined)
           }
         }
-        const usd = (await $.session.usage()).cost?.usd ?? 0
+        const usage = await $.session.usage()
+        const usd = usage.cost?.usd ?? 0
         if (usd !== (await read($, total))) await update($, total, () => usd)
-        // The clock ticks only while someone is working: no redraws at rest.
+        const info = mainInfo(usage, await $.session.model().catch(() => undefined))
+        if (JSON.stringify(info) !== JSON.stringify(await read($, sessionInfo))) await update($, sessionInfo, () => info)
+        // The clock ticks every second only while someone is working: no redraws at rest.
+        // At rest, a warm prompt cache still counts down on the main card, every 5 seconds.
         const busy =
           (await read($, main)).status === 'running' || (await read($, demo)).length > 0 || after.some(row => !FINISHED.has(row.status))
-        if (busy) await update($, clock, () => now)
+        const cacheTicks = show.cache && (info.cacheUntil ?? 0) > now && now - (await read($, clock)) >= 5000
+        if (busy || cacheTicks) await update($, clock, () => now)
         // A new agent opens the pane (if the terminal is wide enough).
         const known = new Set(before.map(row => row.id))
         if (after.some(row => !known.has(row.id))) {
@@ -165,6 +172,7 @@ export const register: Register = (on, options) => {
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     const folded = await read($, open)
     const toolMap = await read($, tools)
+    const sessionData = await read($, sessionInfo)
     const entries = items(list, folded)
     const heights = [CARD_ROWS, ...entries.map(height)]
     const bodyRows = e.props.scroll.bodyRows
@@ -258,7 +266,16 @@ export const register: Register = (on, options) => {
             kind: 'main',
             status: session.status,
             time: session.startedAt ? elapsed((session.status === 'running' ? now : (session.endedAt ?? now)) - session.startedAt) : '—',
-            extra: sessionUsd ? `${spend(undefined, sessionUsd)} total` : undefined,
+            // Cache first, then the plan's windows, then the total: a narrow pane cuts the end.
+            extra: [
+              show.cache ? cacheLeft(sessionData.cacheUntil, now) : '',
+              show.limits ? limitsLine(sessionData.limits) : '',
+              sessionUsd ? `${spend(undefined, sessionUsd)} total` : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            model: show.model ? modelName(sessionData.model) : undefined,
+            context: show.context ? sessionData.context : undefined,
             tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
             tag: 'main',
             color: MAIN_COLOR[palette],
