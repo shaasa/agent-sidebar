@@ -26,6 +26,21 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 - Active agents first. Below them, two folded groups: **Inactive** (teammates waiting for a message) and **Finished** (most recent first). Click a group's line to unfold it.
 - **Click a card's title** to jump to that agent's transcript; the main card takes you back.
 
+### What the symbols mean
+The symbol before each title is the agent's status:
+
+| Symbol | Status | Meaning |
+| --- | --- | --- |
+| ● | **running** | Working right now. |
+| ◐ | **waiting** | Stopped, waiting for you: a permission to give, for example. |
+| ◌ | **idle** | Inactive: a teammate waiting for a message. On the main card, Claude waiting for your next message. |
+| ○ | **queued** | In line, not started yet. |
+| ✓ | **done** | Finished. |
+| ✗ | **failed** | Ended with an error. |
+| ■ | **stopped** | Stopped by hand. |
+
+A `↳` before the symbol marks a **nested agent**: another subagent started it, not the main session.
+
 ### What each agent is doing
 - **Activity line**: a line of its own under the status, with what the agent is doing now: `› Reading the tests in logic.ts`. It is Claude Code's own progress summary, shown only while the agent works and only when it says more than the title.
 - **Model and effort** next to the title, in the card's color: `· sonnet 5.5 · high`.
