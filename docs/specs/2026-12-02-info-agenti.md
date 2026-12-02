@@ -1,13 +1,13 @@
 # Info in più sulle card degli agenti
 
-Stato: **implementata, da verificare a schermo** · ramo `feat/agent-info` · versione 0.5.0
+Stato: **implementata, da verificare a schermo** · ramo `main` · versione 0.5.0
 
 ## In breve
 - Le card mostrano oggi stato, tempo, token e costo. Il motore espone molto altro.
 - In questo giro ne entrano tre: **cosa sta facendo** (n. 1), **modello ed effort** (n. 4), **scadenza della cache** (n. 8).
 - Ogni info si può **spegnere con un'opzione**, come la palette e le notifiche.
 - Le altre sette restano in elenco qui sotto, per i prossimi giri.
-- Il ramo **non va su `main`** finché non risponde `directory@anthropic.com` al ricorso, che cita il commit `755731a`.
+- Pubblicata su `main` il 2026-12-02, mentre il ricorso alla directory (che cita `755731a`) è in attesa: scelta di Beatrice.
 
 ## Elenco completo delle info possibili
 
@@ -57,4 +57,5 @@ Da sapere per tutte:
 4. Pannello stretto: titolo accorciato, niente righe che vanno a capo.
 
 ## Registro
-- 2026-12-02 — Scelte con Beatrice le info n. 1, 4, 8 e le opzioni. Implementate sul ramo `feat/agent-info`: validate ok, typecheck ok, 21 test verdi. Manca la verifica a schermo.
+- 2026-12-02 — Scelte con Beatrice le info n. 1, 4, 8 e le opzioni. Implementate sul ramo `main`: validate ok, typecheck ok, 21 test verdi. Manca la verifica a schermo.
+- 2026-12-02 — Unita a `main` e pubblicata su GitHub (`285b574`), su richiesta di Beatrice.
