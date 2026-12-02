@@ -201,11 +201,12 @@ export const register: Register = (on, options) => {
             </Text>
           ) : null}
           <Text wrap="truncate-end">
-            <Text color={c.color}>{rule(width - [...tag].length - 4 - (bar ? CONTEXT_CELLS + 1 : 0))} </Text>
-            {/* The context bar: the used part in the card's color, the rest dark, the percentage across both. */}
+            {/* The context bar on the left, the tag on the right: the used part in the card's color,
+                the rest dark, the percentage across both. */}
+            {bar ? <Text color={c.color}>─ </Text> : null}
             {bar ? <Text backgroundColor={c.color} color="#1e1e1e">{bar.used}</Text> : null}
             {bar ? <Text backgroundColor="#3a3a3a" color="#d0d0d0">{bar.free}</Text> : null}
-            {bar ? <Text color={c.color}> </Text> : null}
+            <Text color={c.color}>{bar ? ' ' : ''}{rule(width - [...tag].length - 4 - (bar ? CONTEXT_CELLS + 3 : 0))} </Text>
             <Text backgroundColor={c.color} color="#1e1e1e"> {tag} </Text>
             <Text color={c.color}>─</Text>
           </Text>

@@ -41,7 +41,7 @@ Da sapere per tutte:
 - **N. 8 — cache**: sulla riga di stato, dopo il tempo: `cache 4m 12s`, poi `cache expired`.
   - Solo per gli agenti **non finiti**.
   - Durata: 5 minuti o 1 ora, come dice il motore per l'ultima richiesta.
-- **N. 2 — contesto**: una **barretta sul bordo in basso**, accanto all'etichetta (`general-purpose`, `@nome`), larga 10 caratteri.
+- **N. 2 — contesto**: una **barretta sul bordo in basso, a sinistra**; a destra resta l'etichetta (`general-purpose`, `@nome`). Larga 10 caratteri.
   - Colorata nel colore della card **solo per la parte usata**, il resto grigio scuro; la **% scritta dentro**, al centro.
   - Resta anche sugli agenti finiti (è l'ultima lettura), non occupa righe in più.
   - Sparisce se il pannello è troppo stretto per starci accanto all'etichetta.
@@ -75,3 +75,4 @@ Da sapere per tutte:
 - 2026-12-02 — Unita a `main` e pubblicata su GitHub (`285b574`), su richiesta di Beatrice.
 - 2026-12-02 — Aggiunta la demo finta (`/agent-sidebar demo`), versione 0.6.0: validate ok, typecheck ok, 23 test verdi.
 - 2026-12-02 — Aggiunta la n. 2, barretta del contesto sul bordo (opzione `context`), versione 0.7.0: validate ok, typecheck ok, 24 test verdi.
+- 2026-12-02 — Barretta del contesto spostata a sinistra sul bordo in basso, su richiesta di Beatrice.
