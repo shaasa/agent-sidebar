@@ -43,15 +43,23 @@ Da sapere per tutte:
   - Durata: 5 minuti o 1 ora, come dice il motore per l'ultima richiesta.
 - **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, tutte `true` di default.
 
+## Demo finta (`/agent-sidebar demo`)
+- Scelta da Beatrice il 2026-12-02 al posto di una demo con subagenti veri: **istantanea, gratis, mostra tutti i casi**.
+- `/agent-sidebar demo` aggiunge 7 agenti inventati; `/agent-sidebar demo off` li toglie.
+- Casi coperti: ogni stato (in corso, in attesa, inattivo, finito, fallito), un sub-agente annidato, un titolo lunghissimo, tre modelli diversi, una cache che **scade durante la demo** (dopo 45 secondi) e una già scaduta.
+- Gli agenti finti **non girano** e non mandano notifiche; quelli veri restano visibili accanto. Cliccandone uno compare "A demo agent has no transcript."
+- Non prova i dati veri del motore: per quelli serve ogni tanto una sessione con agenti veri.
+
 ## Criteri di accettazione
 - **CA-1** Un agente attivo con un riassunto diverso dal titolo mostra la riga `› …` sotto lo stato. Test: `the activity line is…`, `an active card with an activity…`.
 - **CA-2** Il modello compare accanto al titolo, nel colore della card, con l'effort se c'è. Test: `the model reads short…`; a schermo: verifica manuale.
 - **CA-3** La cache conta alla rovescia e poi dice `cache expired`. Test: `the cache timer counts down…`.
 - **CA-4** Ogni opzione a `false` toglie la sua info, e la card torna all'altezza di prima. Test: `heightOf(false)`; a schermo: verifica manuale.
+- **CA-5** `/agent-sidebar demo` mostra tutti gli stati e i casi limite; `demo off` li toglie. Test: `the demo shows every status…`, `demo agents sit among the real ones…`.
 - **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (21/21).
 
 ## Verifica manuale (Beatrice)
-1. Avviare una sessione col mod del ramo, con 2-3 subagenti in parallelo.
+1. In una sessione col mod aggiornato: `/agent-sidebar demo`.
 2. Controllare: riga `›`, modello accanto al titolo, timer della cache.
 3. Spegnere una opzione alla volta e controllare che l'info sparisca.
 4. Pannello stretto: titolo accorciato, niente righe che vanno a capo.
@@ -59,3 +67,4 @@ Da sapere per tutte:
 ## Registro
 - 2026-12-02 — Scelte con Beatrice le info n. 1, 4, 8 e le opzioni. Implementate sul ramo `main`: validate ok, typecheck ok, 21 test verdi. Manca la verifica a schermo.
 - 2026-12-02 — Unita a `main` e pubblicata su GitHub (`285b574`), su richiesta di Beatrice.
+- 2026-12-02 — Aggiunta la demo finta (`/agent-sidebar demo`), versione 0.6.0: validate ok, typecheck ok, 23 test verdi.

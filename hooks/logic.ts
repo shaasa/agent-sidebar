@@ -178,3 +178,27 @@ export const scrolled = (skip: number, by: number, heights: number[], bodyRows: 
   const step = Math.sign(by) * Math.max(1, Math.round(Math.abs(by) / CARD_ROWS))
   return Math.min(Math.max(0, skip + step), lastStart(heights, bodyRows))
 }
+
+// Made-up agents for `/agent-sidebar demo`: every status, the nesting, a long title, models,
+// and one prompt cache that expires during the demo. Ids start with `demo:` and no engine call sees them.
+export const DEMO_PREFIX = 'demo:'
+export const isDemo = (id: string): boolean => id.startsWith(DEMO_PREFIX)
+export const demoRows = (now: number): AgentRow[] => {
+  const min = 60_000
+  const base = { type: 'general-purpose', teammate: false } as const
+  return [
+    { ...base, id: 'demo:1', description: 'Research the agent list API', type: 'teammate', teammate: true, name: 'researcher', status: 'running', color: PALETTE[0], startedAt: now - 3 * min, tokens: 48_200, usd: 0.84, model: 'claude-opus-5-5', effort: 'high', cacheUntil: now + 52 * min, activity: 'Reading the AgentInfo type to find where the context window size comes from' },
+    { ...base, id: 'demo:2', description: 'Find every place the pane is drawn', type: 'Explore', status: 'running', color: PALETTE[1], startedAt: now - 70_000, tokens: 12_400, usd: 0.03, model: 'claude-haiku-4-5-20251001', cacheUntil: now + 45_000, activity: 'Searching hooks/ for ui.render' },
+    { ...base, id: 'demo:3', parentId: 'demo:2', description: 'Check that every card still fits in a narrow pane when its title is very long and keeps going', status: 'running', color: PALETTE[2], startedAt: now - 20_000, tokens: 3_100, usd: 0.01, model: 'claude-sonnet-5-5', effort: 'medium', cacheUntil: now + 4 * min },
+    { ...base, id: 'demo:4', description: 'Wait for the permission to run the tests', status: 'waiting', color: PALETTE[3], startedAt: now - 5 * min, tokens: 22_900, usd: 0.21, model: 'claude-sonnet-5-5', effort: 'high', cacheUntil: now - 10_000, activity: 'Asking to run claude plugin test' },
+    { ...base, id: 'demo:5', description: 'Review the README', type: 'teammate', teammate: true, name: 'reviewer', status: 'idle', color: PALETTE[4], startedAt: now - 9 * min, tokens: 15_000, usd: 0.12, model: 'claude-sonnet-5-5', cacheUntil: now + 30 * min },
+    { ...base, id: 'demo:6', description: 'Write the tests for the cache timer', status: 'completed', color: PALETTE[5], startedAt: now - 12 * min, endedAt: now - 2 * min, tokens: 31_000, usd: 0.27, model: 'claude-sonnet-5-5' },
+    { ...base, id: 'demo:7', description: 'Type-check the mod', status: 'failed', color: PALETTE[6], startedAt: now - 8 * min, endedAt: now - min, tokens: 4_800, usd: 0.02, model: 'claude-haiku-4-5-20251001' },
+  ]
+}
+
+// The demo's agents and the real ones in one list, in the pane's order: active, then finished, most recent first.
+export const withDemo = (demo: AgentRow[], rows: AgentRow[]): AgentRow[] => {
+  const all = [...demo, ...rows]
+  return [...all.filter(row => !FINISHED.has(row.status)), ...all.filter(row => FINISHED.has(row.status)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))]
+}

@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, model, elapsed time, prompt cache, tokens and cost",
   "author": {
     "name": "shaasa",

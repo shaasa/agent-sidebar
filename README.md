@@ -75,6 +75,8 @@ In the desktop app, where `/plugin` does not run: click **+** next to the prompt
 /agent-sidebar
 ```
 
+- **Try it without agents**: `/agent-sidebar demo` fills the pane with made-up agents, one for every status, so you can see every part of a card at once. `/agent-sidebar demo off` removes them. Demo agents are drawn only: no agent runs, nothing is spent, and real agents keep showing beside them.
+
 ## Options
 
 Set them when you install, later in `/config`, or with:

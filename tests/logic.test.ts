@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, demoRows, isDemo, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -157,4 +157,24 @@ test('model and cache follow the engine and stay once the agent leaves its list'
   const live = { ...agent('a', 'running'), model: 'claude-sonnet-5-5', effort: 'high', lastRequest: { at: 0, model: 'x', cacheTtl: '1h' } } as AgentInfo
   const rows = merge(merge([], [live], 0), [], 10)
   expect([rows[0]?.model, rows[0]?.effort, rows[0]?.cacheUntil]).toEqual(['claude-sonnet-5-5', 'high', 3_600_000])
+})
+
+test('the demo shows every status, a nested agent, and a cache that expires during it', () => {
+  const rows = demoRows(1_000_000)
+  expect(new Set(rows.map(row => row.status))).toEqual(new Set(['running', 'waiting', 'idle', 'completed', 'failed']))
+  expect(rows.some(row => row.parentId)).toBe(true)
+  expect(rows.every(row => isDemo(row.id))).toBe(true)
+  const left = rows.map(row => (row.cacheUntil ?? 0) - 1_000_000)
+  expect(left.some(ms => ms > 0 && ms < 60_000)).toBe(true)
+  expect(left.some(ms => ms < 0 && ms > -60_000)).toBe(true)
+})
+
+test('demo agents sit among the real ones in the pane order, active first', () => {
+  const real = merge([], [agent('a', 'running')], 0)
+  const list = withDemo(demoRows(100_000), real)
+  const firstDone = list.findIndex(row => FINISHED.has(row.status))
+  expect(list.slice(0, firstDone).every(row => !FINISHED.has(row.status))).toBe(true)
+  expect(list.slice(firstDone).every(row => FINISHED.has(row.status))).toBe(true)
+  expect(list.map(row => row.id)).toContain('a')
+  expect(isDemo('a')).toBe(false)
 })

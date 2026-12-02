@@ -2,13 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { AgentRow } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, demoRows, isDemo, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
 const TITLE = 'Agents'
 
 const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
+const demo = atom({ plugin: 'agent-sidebar', key: 'demo' } as const, [])
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
 const skip = atom({ plugin: 'agent-sidebar', key: 'skip' } as const, 0)
@@ -38,6 +39,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'agent-sidebar',
       description: 'Opens the side pane with the agents of this session',
+      argumentHint: '[demo | demo off]',
     })
 
     $.clock.every(1000, () => {
@@ -67,7 +69,8 @@ export const register: Register = (on, options) => {
         const usd = (await $.session.usage()).cost?.usd ?? 0
         if (usd !== (await read($, total))) await update($, total, () => usd)
         // The clock ticks only while someone is working: no redraws at rest.
-        const busy = (await read($, main)).status === 'running' || after.some(row => !FINISHED.has(row.status))
+        const busy =
+          (await read($, main)).status === 'running' || (await read($, demo)).length > 0 || after.some(row => !FINISHED.has(row.status))
         if (busy) await update($, clock, () => now)
         // A new agent opens the pane (if the terminal is wide enough).
         const known = new Set(before.map(row => row.id))
@@ -103,22 +106,33 @@ export const register: Register = (on, options) => {
   // The pane replaces the engine's agent list under the prompt, which only took room from the chat.
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => next({ ...e, props: { ...e.props, isHidden: true } }))
 
-  on('command.run', { command: 'agent-sidebar' }, async $ => {
+  on('command.run', { command: 'agent-sidebar' }, async ($, e) => {
+    const args = e.args.trim().toLowerCase()
+    if (args === 'demo off') {
+      await update($, demo, () => [])
+      return { text: 'Demo agents removed.' }
+    }
+    if (args && args !== 'demo') return { text: 'Usage: /agent-sidebar [demo | demo off]' }
+    if (args === 'demo') {
+      const now = await $.clock.now()
+      await update($, demo, () => demoRows(now))
+      await update($, clock, () => now)
+    }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
-
-    return { text: opened.isPlaced ? 'Agents pane opened.' : 'Agents pane waiting for room.' }
+    const where = opened.isPlaced ? 'Agents pane opened.' : 'Agents pane waiting for room.'
+    return { text: args === 'demo' ? `${where} Showing made-up demo agents: /agent-sidebar demo off removes them.` : where }
   })
 
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const heights = [CARD_ROWS, ...items(await read($, rows), await read($, open)).map(height)]
+    const heights = [CARD_ROWS, ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(height)]
     await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    const list = await read($, rows)
+    const list = withDemo(await read($, demo), await read($, rows))
     const session = await read($, main)
     const sessionUsd = await read($, total)
     const now = Math.max(await read($, clock), session.endedAt ?? 0, ...list.map(row => row.endedAt ?? 0))
@@ -188,6 +202,7 @@ export const register: Register = (on, options) => {
     }
 
     const view = (agentId?: string) => async () => {
+      if (agentId && isDemo(agentId)) return void (await $.ui.toast('A demo agent has no transcript.'))
       const shown = await $.ui.view(agentId ? { agentId } : {})
       if (shown.deny) await $.ui.toast(`Cannot open: ${shown.deny}`)
     }
