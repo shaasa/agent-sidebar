@@ -1,0 +1,60 @@
+# Info in più sulle card degli agenti
+
+Stato: **implementata, da verificare a schermo** · ramo `feat/agent-info` · versione 0.5.0
+
+## In breve
+- Le card mostrano oggi stato, tempo, token e costo. Il motore espone molto altro.
+- In questo giro ne entrano tre: **cosa sta facendo** (n. 1), **modello ed effort** (n. 4), **scadenza della cache** (n. 8).
+- Ogni info si può **spegnere con un'opzione**, come la palette e le notifiche.
+- Le altre sette restano in elenco qui sotto, per i prossimi giri.
+- Il ramo **non va su `main`** finché non risponde `directory@anthropic.com` al ricorso, che cita il commit `755731a`.
+
+## Elenco completo delle info possibili
+
+| # | Livello | Info | Come appare | Da dove arriva | Stato |
+| --- | --- | --- | --- | --- | --- |
+| 1 | ⭐ Principale | **Cosa sta facendo** | "sta leggendo i test di logic.ts" | `label`, il riassunto aggiornato dal motore | ✅ fatta (opzione `activity`) |
+| 2 | ⭐ Principale | **Contesto usato** | `▓▓▓░░ 62%` | `tokenCount / contextWindowSize` | da fare |
+| 3 | ⭐ Principale | **Tool in corso** | `⚙ Bash` + numero di chiamate | hook `tool.call`, che dice quale agente la fa | da fare |
+| 4 | 👍 Utile | **Modello ed effort** | `sonnet 5.5 · high` | `model`, `effort` | ✅ fatta (opzione `model`) |
+| 5 | 👍 Utile | **Sparkline dell'attività** | `▁▃▅▇▆` | `tokenSamples`: ultime 16 letture, circa una ogni 5s | da fare |
+| 6 | 👍 Utile | **Fermo da…** | `⏸ fermo da 2m` | `lastRequest.at` | da fare |
+| 7 | 👍 Utile | **Worktree** | `📁 worktrees/LUX-42` | `cwd`, solo se diversa da quella della sessione | da fare |
+| 8 | 🔧 Avanzata | **Scadenza della cache** | `cache 3m`, poi `cache expired` | `lastRequest.at` + `lastRequest.cacheTtl` | ✅ fatta (opzione `cache`) |
+| 9 | 🔧 Avanzata | **Dettaglio dei token** | `in 40k · out 8k · cache 120k` | `usage` | da fare |
+| 10 | 🔧 Avanzata | **Avviato da un plugin** | `via <nome plugin>` | `spawnedBy` | da fare |
+
+Da sapere per tutte:
+- I **teammate in un pannello tmux a parte** non hanno modello, contesto né costo (n. 2, 4, 9).
+- Ogni riga in più su una card vuol dire **meno agenti visibili**: le extra vanno sugli agenti attivi.
+- Ogni nuova info ha la **sua opzione** booleana, accesa di default.
+
+## Decisioni di questo giro
+- **N. 1 — attività**: su una **riga sua**, sotto la riga di stato, in grigio corsivo (`› …`). Non accodata al testo che c'è già.
+  - Solo per gli agenti **non finiti**.
+  - Solo se dice **qualcosa in più del titolo**: se il motore ripete la descrizione, la riga non c'è.
+  - Gli a capo del riassunto diventano spazi; una riga troppo lunga viene tagliata con `…`.
+- **N. 4 — modello**: **accanto al titolo**, nell'intestazione, nel **colore della card**.
+  - Nome corto: `claude-sonnet-5-5` → `sonnet 5.5`, poi l'effort se c'è.
+  - Se lo spazio manca, si accorcia prima il titolo.
+  - Non sulla card della sessione principale: per lei il motore non dà questo dato.
+- **N. 8 — cache**: sulla riga di stato, dopo il tempo: `cache 4m 12s`, poi `cache expired`.
+  - Solo per gli agenti **non finiti**.
+  - Durata: 5 minuti o 1 ora, come dice il motore per l'ultima richiesta.
+- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, tutte `true` di default.
+
+## Criteri di accettazione
+- **CA-1** Un agente attivo con un riassunto diverso dal titolo mostra la riga `› …` sotto lo stato. Test: `the activity line is…`, `an active card with an activity…`.
+- **CA-2** Il modello compare accanto al titolo, nel colore della card, con l'effort se c'è. Test: `the model reads short…`; a schermo: verifica manuale.
+- **CA-3** La cache conta alla rovescia e poi dice `cache expired`. Test: `the cache timer counts down…`.
+- **CA-4** Ogni opzione a `false` toglie la sua info, e la card torna all'altezza di prima. Test: `heightOf(false)`; a schermo: verifica manuale.
+- **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (21/21).
+
+## Verifica manuale (Beatrice)
+1. Avviare una sessione col mod del ramo, con 2-3 subagenti in parallelo.
+2. Controllare: riga `›`, modello accanto al titolo, timer della cache.
+3. Spegnere una opzione alla volta e controllare che l'info sparisca.
+4. Pannello stretto: titolo accorciato, niente righe che vanno a capo.
+
+## Registro
+- 2026-12-02 — Scelte con Beatrice le info n. 1, 4, 8 e le opzioni. Implementate sul ramo `feat/agent-info`: validate ok, typecheck ok, 21 test verdi. Manca la verifica a schermo.

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, rule, scrolled, spend } from '../hooks/logic'
+import { PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -121,5 +121,40 @@ test('idle and ended agents fold into their groups under the active ones', () =>
     items(rows, open).map(item => ('row' in item ? item.row.id : `${item.group}:${item.count}`))
   expect(shown({ idle: false, closed: false })).toEqual(['b', 'idle:1', 'closed:2'])
   expect(shown({ idle: true, closed: true })).toEqual(['b', 'idle:1', 'c', 'closed:2', 'a', 'd'])
-  expect(items(rows, { idle: false, closed: false }).map(heightOf)).toEqual([4, 2, 2])
+  expect(items(rows, { idle: false, closed: false }).map(heightOf())).toEqual([4, 2, 2])
+})
+
+test('the activity line is the summary on one line, and only when it says more than the description', () => {
+  expect(activityOf({ label: 'Reading\n  the tests', description: 'fix tests' })).toBe('Reading the tests')
+  expect(activityOf({ label: 'fix tests', description: 'fix tests' })).toBeUndefined()
+  expect(activityOf({ label: '', description: 'fix tests' })).toBeUndefined()
+})
+
+test('an active card with an activity takes one more row, unless the option is off', () => {
+  const [row] = merge([], [{ ...agent('a', 'running'), label: 'Reading the tests' } as AgentInfo], 0)
+  expect(heightOf()({ row: row! })).toBe(5)
+  expect(heightOf(false)({ row: row! })).toBe(4)
+  expect(heightOf()({ row: { ...row!, status: 'completed' } })).toBe(4)
+})
+
+test('the model reads short, with the effort after it', () => {
+  expect(modelName('claude-sonnet-5-5', 'high')).toBe('sonnet 5.5 · high')
+  expect(modelName('claude-haiku-4-5-20251001')).toBe('haiku 4.5')
+  expect(modelName('claude-opus-5-5[1m]', '32000')).toBe('opus 5.5 · 32000')
+  expect(modelName(undefined, 'high')).toBe('')
+})
+
+test('the cache timer counts down from the last request and says when it expired', () => {
+  const until = cacheUntil({ lastRequest: { at: 1000, model: 'm', cacheTtl: '5m' } })
+  expect(until).toBe(301_000)
+  expect(cacheUntil({ lastRequest: { at: 1000, model: 'm' } })).toBeUndefined()
+  expect(cacheLeft(until, 1000 + 48_000)).toBe('cache 4m 12s')
+  expect(cacheLeft(until, 400_000)).toBe('cache expired')
+  expect(cacheLeft(undefined, 0)).toBe('')
+})
+
+test('model and cache follow the engine and stay once the agent leaves its list', () => {
+  const live = { ...agent('a', 'running'), model: 'claude-sonnet-5-5', effort: 'high', lastRequest: { at: 0, model: 'x', cacheTtl: '1h' } } as AgentInfo
+  const rows = merge(merge([], [live], 0), [], 10)
+  expect([rows[0]?.model, rows[0]?.effort, rows[0]?.cacheUntil]).toEqual(['claude-sonnet-5-5', 'high', 3_600_000])
 })

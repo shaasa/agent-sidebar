@@ -11,6 +11,13 @@ export type AgentRow = {
   endedAt?: number
   tokens?: number
   usd?: number
+  // What it is doing now, one line: the engine's latest progress summary.
+  activity?: string
+  // The model it runs on and the effort set for it, as the engine names them.
+  model?: string
+  effort?: string
+  // When the prompt cache of its last request expires, in ms since the epoch.
+  cacheUntil?: number
 }
 
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }

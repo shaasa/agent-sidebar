@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { AgentRow } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, rule, scrolled, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -30,6 +30,9 @@ const LABEL: Record<AgentRow['status'], { icon: string; word: string; color: str
 export const register: Register = (on, options) => {
   const palette: Palette = options.palette === 'two-tone' ? 'two-tone' : 'colorful'
   const notifications = options.notifications !== false
+  // What each card shows besides status, time, tokens and cost: all on unless turned off.
+  const show = { activity: options.activity !== false, model: options.model !== false, cache: options.cache !== false }
+  const height = heightOf(show.activity)
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -108,7 +111,7 @@ export const register: Register = (on, options) => {
 
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const heights = [CARD_ROWS, ...items(await read($, rows), await read($, open)).map(heightOf)]
+    const heights = [CARD_ROWS, ...items(await read($, rows), await read($, open)).map(height)]
     await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
   })
@@ -122,7 +125,7 @@ export const register: Register = (on, options) => {
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     const folded = await read($, open)
     const entries = items(list, folded)
-    const heights = [CARD_ROWS, ...entries.map(heightOf)]
+    const heights = [CARD_ROWS, ...entries.map(height)]
     const bodyRows = e.props.scroll.bodyRows
     const closed = list.filter(row => groupOf(row) === 'closed').length
     const idle = list.filter(row => groupOf(row) === 'idle').length
@@ -139,12 +142,16 @@ export const register: Register = (on, options) => {
       status: AgentRow['status']
       time: string
       extra?: string
+      model?: string
+      activity?: string
       tag: string
       color: string
       open: () => Promise<void>
     }) => {
       const label = LABEL[c.status]
-      const title = clip(c.title, width - 6)
+      // The model goes after the title, in the card's color; the title gives way first.
+      const model = c.model ? clip(` · ${c.model}`, Math.max(0, width - 16)) : ''
+      const title = clip(c.title, Math.max(8, width - 6 - [...model].length))
       const tag = clip(c.tag, width - 6)
       return (
         <Box flexDirection="column" marginTop={1}>
@@ -154,7 +161,8 @@ export const register: Register = (on, options) => {
             <Button key={c.key} label={c.tag} plain onPress={c.open}>
               <Text color={c.color} bold>{title}</Text>
             </Button>
-            <Text color={c.color}> {rule(width - 4 - [...title].length)}</Text>
+            {model ? <Text color={c.color}>{model}</Text> : null}
+            <Text color={c.color}> {rule(width - 4 - [...title].length - [...model].length)}</Text>
           </Box>
           <Text wrap="truncate-end">
             <Text dimColor>  {c.kind} · </Text>
@@ -164,6 +172,12 @@ export const register: Register = (on, options) => {
               {' '}· {c.time}{c.extra ? ` · ${c.extra}` : ''}
             </Text>
           </Text>
+          {c.activity ? (
+            <Text wrap="truncate-end" dimColor italic>
+              {'  › '}
+              {c.activity}
+            </Text>
+          ) : null}
           <Text wrap="truncate-end">
             <Text color={c.color}>{rule(width - [...tag].length - 4)} </Text>
             <Text backgroundColor={c.color} color="#1e1e1e"> {tag} </Text>
@@ -219,8 +233,16 @@ export const register: Register = (on, options) => {
               kind: entry.row.teammate ? 'teammate' : 'subagent',
               status: entry.row.status,
               time: elapsed((entry.row.endedAt ?? now) - entry.row.startedAt),
-              // Tokens and cost before the type: a narrow pane cuts the end of the line.
-              extra: [spend(entry.row.tokens, entry.row.usd), entry.row.name ? entry.row.type : ''].filter(Boolean).join(' · '),
+              // Cache and tokens before the type: a narrow pane cuts the end of the line.
+              extra: [
+                show.cache && !FINISHED.has(entry.row.status) ? cacheLeft(entry.row.cacheUntil, now) : '',
+                spend(entry.row.tokens, entry.row.usd),
+                entry.row.name ? entry.row.type : '',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+              model: show.model ? modelName(entry.row.model, entry.row.effort) : undefined,
+              activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
               tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
               color: colorOf(entry.row, palette),
               open: view(entry.row.id),

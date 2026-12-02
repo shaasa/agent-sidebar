@@ -1,7 +1,7 @@
 {
   "name": "agent-sidebar",
-  "version": "0.4.5",
-  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, elapsed time, tokens and cost",
+  "version": "0.5.0",
+  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, model, elapsed time, prompt cache, tokens and cost",
   "author": {
     "name": "shaasa",
     "url": "https://github.com/shaasa"
@@ -39,6 +39,24 @@
       "type": "boolean",
       "title": "Notifications",
       "description": "Send a system notification when an agent finishes or fails.",
+      "default": true
+    },
+    "activity": {
+      "type": "boolean",
+      "title": "Activity line",
+      "description": "Show what each active agent is doing, on a line of its own.",
+      "default": true
+    },
+    "model": {
+      "type": "boolean",
+      "title": "Model",
+      "description": "Show each agent's model and effort next to its title.",
+      "default": true
+    },
+    "cache": {
+      "type": "boolean",
+      "title": "Cache timer",
+      "description": "Show how long each active agent's prompt cache still holds.",
       "default": true
     }
   }

@@ -44,6 +44,10 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
       // The engine's reading, kept once the agent leaves its list.
       tokens: info.tokenCount || old?.tokens,
       usd: info.cost?.usd ?? old?.usd,
+      activity: activityOf(info),
+      model: info.model ?? old?.model,
+      effort: info.effort !== undefined ? String(info.effort) : old?.effort,
+      cacheUntil: cacheUntil(info) ?? old?.cacheUntil,
     })
   }
   // The engine drops a teammate's task as it ends, and a sleeping machine misses the last polls:
@@ -59,6 +63,38 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
     .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
   return [...active, ...done].slice(0, MAX_ROWS)
 }
+
+// The engine's progress summary on one line; nothing when it only repeats the description.
+export const activityOf = (info: Pick<AgentInfo, 'label' | 'description'>): string | undefined => {
+  const text = (info.label ?? '').replace(/\s+/g, ' ').trim()
+  return text && text !== info.description.trim() ? text : undefined
+}
+
+// When the cache written or read by the last request expires.
+export const cacheUntil = (info: Pick<AgentInfo, 'lastRequest'>): number | undefined => {
+  const last = info.lastRequest
+  if (!last?.cacheTtl) return undefined
+  return last.at + (last.cacheTtl === '1h' ? 3_600_000 : 300_000)
+}
+
+// "claude-sonnet-5-5" → "sonnet 5.5", with the effort after it: "sonnet 5.5 · high".
+export const modelName = (model?: string, effort?: string): string => {
+  if (!model) return ''
+  const short = model
+    .replace(/^claude-/, '')
+    .replace(/-\d{8}$/, '')
+    .replace(/\[.*\]$/, '')
+    .replace(/^([a-z]+)-(\d+)-(\d+)$/, '$1 $2.$3')
+    .replace(/^([a-z]+)-(\d+)$/, '$1 $2')
+  return effort ? `${short} · ${effort}` : short
+}
+
+// "cache 4m 12s" while the prompt cache holds, "cache expired" after.
+export const cacheLeft = (until: number | undefined, now: number): string =>
+  until === undefined ? '' : until > now ? `cache ${elapsed(until - now)}` : 'cache expired'
+
+// Agents still at work show what they are doing on a line of its own.
+export const showsActivity = (row: AgentRow): boolean => !!row.activity && !FINISHED.has(row.status)
 
 // Cuts to `max` cells with an ellipsis, so long titles never wrap and break the rules.
 export const clip = (text: string, max: number): string => {
@@ -108,10 +144,14 @@ export const items = (rows: AgentRow[], open: Record<Group, boolean>): Item[] =>
   }),
 ]
 
-// Each card: a blank line, header, status and closing rule. A group header: a blank line and its title.
+// Each card: a blank line, header, status, the activity line when shown, and closing rule.
+// A group header: a blank line and its title.
 export const CARD_ROWS = 4
 export const GROUP_ROWS = 2
-export const heightOf = (item: Item): number => ('row' in item ? CARD_ROWS : GROUP_ROWS)
+export const heightOf =
+  (activity = true) =>
+  (item: Item): number =>
+    'row' in item ? CARD_ROWS + (activity && showsActivity(item.row) ? 1 : 0) : GROUP_ROWS
 
 // How many entries from `skip` fit under the pinned count line: at least one.
 export const fitting = (heights: number[], skip: number, bodyRows: number): number => {

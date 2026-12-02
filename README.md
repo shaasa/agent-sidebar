@@ -26,6 +26,12 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 - Active agents first. Below them, two folded groups: **Inactive** (teammates waiting for a message) and **Finished** (most recent first). Click a group's line to unfold it.
 - **Click a card's title** to jump to that agent's transcript; the main card takes you back.
 
+### What each agent is doing
+- **Activity line**: a line of its own under the status, with what the agent is doing now: `› Reading the tests in logic.ts`. It is Claude Code's own progress summary, shown only while the agent works and only when it says more than the title.
+- **Model and effort** next to the title, in the card's color: `· sonnet 5.5 · high`.
+- **Prompt cache timer** on the status line: `cache 4m 12s`, then `cache expired`. Resuming an agent whose cache has expired costs more. Shown only while the agent is active.
+- Each one can be turned off with its option: `activity`, `model`, `cache`.
+
 ### Tokens and cost
 - **Tokens and estimated cost** on every card: `8.2k tok · ~$0.31`.
 - **The session total** on the main card: `~$1.84 total`.
@@ -81,6 +87,9 @@ Set them when you install, later in `/config`, or with:
 | --- | --- | --- |
 | `palette` | `colorful`, `two-tone` | `colorful` |
 | `notifications` | `true`, `false` | `true` |
+| `activity` | `true`, `false` | `true` |
+| `model` | `true`, `false` | `true` |
+| `cache` | `true`, `false` | `true` |
 
 ### Palette
 
