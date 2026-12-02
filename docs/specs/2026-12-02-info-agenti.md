@@ -29,6 +29,18 @@ Da sapere per tutte:
 - Ogni riga in più su una card vuol dire **meno agenti visibili**: le extra vanno sugli agenti attivi.
 - Ogni nuova info ha la **sua opzione** booleana, accesa di default.
 
+## Info possibili per la card del main
+Il motore le dà per la sessione principale con `$.session.usage()` e `$.session.model()`.
+
+| # | Info | Come appare | Da dove arriva | Stato |
+| --- | --- | --- | --- | --- |
+| M1 | **Contesto usato** | barretta come sugli agenti, a sinistra sul bordo in basso | `usage.context.percent` | da fare |
+| M2 | **Modello ed effort** | `· opus 5.5` accanto al titolo | `$.session.model()` | da fare |
+| M3 | **Scadenza della cache** | `cache 4m 12s` | `usage.promptCache.expiresAt` | da fare |
+| M4 | **Limiti d'uso** | `5h 42%` | `usage.rateLimits` (finestra 5 ore, settimanale) | da fare |
+| M5 | **Tool in corso** | `⚙ Bash 12s · 23 calls` | hook `tool.call` | ✅ fatta |
+| M6 | **Costo totale** | `~$1.84 total` | `usage.cost` | ✅ c'era già |
+
 ## Decisioni di questo giro
 - **N. 1 — attività**: su una **riga sua**, sotto la riga di stato, in grigio corsivo (`› …`). Non accodata al testo che c'è già.
   - Solo per gli agenti **non finiti**.
