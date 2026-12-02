@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, model, elapsed time, prompt cache, tokens and cost",
   "author": {
     "name": "shaasa",
@@ -57,6 +57,12 @@
       "type": "boolean",
       "title": "Cache timer",
       "description": "Show how long each active agent's prompt cache still holds.",
+      "default": true
+    },
+    "context": {
+      "type": "boolean",
+      "title": "Context bar",
+      "description": "Show how much of its context window each agent has used, as a bar beside its tag.",
       "default": true
     }
   }

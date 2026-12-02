@@ -45,7 +45,8 @@ A `↳` before the symbol marks a **nested agent**: another subagent started it,
 - **Activity line**: a line of its own under the status, with what the agent is doing now: `› Reading the tests in logic.ts`. It is Claude Code's own progress summary, shown only while the agent works and only when it says more than the title.
 - **Model and effort** next to the title, in the card's color: `· sonnet 5.5 · high`.
 - **Prompt cache timer** on the status line: `cache 4m 12s`, then `cache expired`. Resuming an agent whose cache has expired costs more. Shown only while the agent is active.
-- Each one can be turned off with its option: `activity`, `model`, `cache`.
+- **Context bar** on the closing rule, beside the tag: a small box filled in the card's color as far as the agent's context window is used, with the percentage written across it. Left out when the pane is too narrow.
+- Each one can be turned off with its option: `activity`, `model`, `cache`, `context`.
 
 ### Tokens and cost
 - **Tokens and estimated cost** on every card: `8.2k tok · ~$0.31`.
@@ -107,6 +108,7 @@ Set them when you install, later in `/config`, or with:
 | `activity` | `true`, `false` | `true` |
 | `model` | `true`, `false` | `true` |
 | `cache` | `true`, `false` | `true` |
+| `context` | `true`, `false` | `true` |
 
 ### Palette
 

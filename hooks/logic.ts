@@ -48,6 +48,7 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
       model: info.model ?? old?.model,
       effort: info.effort !== undefined ? String(info.effort) : old?.effort,
       cacheUntil: cacheUntil(info) ?? old?.cacheUntil,
+      context: contextOf(info) ?? old?.context,
     })
   }
   // The engine drops a teammate's task as it ends, and a sleeping machine misses the last polls:
@@ -68,6 +69,21 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
 export const activityOf = (info: Pick<AgentInfo, 'label' | 'description'>): string | undefined => {
   const text = (info.label ?? '').replace(/\s+/g, ' ').trim()
   return text && text !== info.description.trim() ? text : undefined
+}
+
+// The share of the context window in use: the latest request's input plus the output so far.
+export const contextOf = (info: Pick<AgentInfo, 'tokenCount' | 'contextWindowSize'>): number | undefined =>
+  info.contextWindowSize && info.tokenCount ? Math.min(1, info.tokenCount / info.contextWindowSize) : undefined
+
+// The context bar on the closing rule: `cells` wide, the percentage in the middle,
+// split where the used part ends so it can be drawn in two colors.
+export const CONTEXT_CELLS = 10
+export const contextBar = (share: number, cells = CONTEXT_CELLS): { used: string; free: string } => {
+  const pct = `${Math.round(share * 100)}%`
+  const left = Math.floor((cells - pct.length) / 2)
+  const text = (' '.repeat(left) + pct).padEnd(cells)
+  const filled = Math.min(cells, Math.max(share > 0 ? 1 : 0, Math.round(share * cells)))
+  return { used: text.slice(0, filled), free: text.slice(filled) }
 }
 
 // When the cache written or read by the last request expires.
@@ -187,13 +203,13 @@ export const demoRows = (now: number): AgentRow[] => {
   const min = 60_000
   const base = { type: 'general-purpose', teammate: false } as const
   return [
-    { ...base, id: 'demo:1', description: 'Research the agent list API', type: 'teammate', teammate: true, name: 'researcher', status: 'running', color: PALETTE[0], startedAt: now - 3 * min, tokens: 48_200, usd: 0.84, model: 'claude-opus-5-5', effort: 'high', cacheUntil: now + 52 * min, activity: 'Reading the AgentInfo type to find where the context window size comes from' },
-    { ...base, id: 'demo:2', description: 'Find every place the pane is drawn', type: 'Explore', status: 'running', color: PALETTE[1], startedAt: now - 70_000, tokens: 12_400, usd: 0.03, model: 'claude-haiku-4-5-20251001', cacheUntil: now + 45_000, activity: 'Searching hooks/ for ui.render' },
-    { ...base, id: 'demo:3', parentId: 'demo:2', description: 'Check that every card still fits in a narrow pane when its title is very long and keeps going', status: 'running', color: PALETTE[2], startedAt: now - 20_000, tokens: 3_100, usd: 0.01, model: 'claude-sonnet-5-5', effort: 'medium', cacheUntil: now + 4 * min },
-    { ...base, id: 'demo:4', description: 'Wait for the permission to run the tests', status: 'waiting', color: PALETTE[3], startedAt: now - 5 * min, tokens: 22_900, usd: 0.21, model: 'claude-sonnet-5-5', effort: 'high', cacheUntil: now - 10_000, activity: 'Asking to run claude plugin test' },
-    { ...base, id: 'demo:5', description: 'Review the README', type: 'teammate', teammate: true, name: 'reviewer', status: 'idle', color: PALETTE[4], startedAt: now - 9 * min, tokens: 15_000, usd: 0.12, model: 'claude-sonnet-5-5', cacheUntil: now + 30 * min },
-    { ...base, id: 'demo:6', description: 'Write the tests for the cache timer', status: 'completed', color: PALETTE[5], startedAt: now - 12 * min, endedAt: now - 2 * min, tokens: 31_000, usd: 0.27, model: 'claude-sonnet-5-5' },
-    { ...base, id: 'demo:7', description: 'Type-check the mod', status: 'failed', color: PALETTE[6], startedAt: now - 8 * min, endedAt: now - min, tokens: 4_800, usd: 0.02, model: 'claude-haiku-4-5-20251001' },
+    { ...base, context: 0.62, id: 'demo:1', description: 'Research the agent list API', type: 'teammate', teammate: true, name: 'researcher', status: 'running', color: PALETTE[0], startedAt: now - 3 * min, tokens: 48_200, usd: 0.84, model: 'claude-opus-5-5', effort: 'high', cacheUntil: now + 52 * min, activity: 'Reading the AgentInfo type to find where the context window size comes from' },
+    { ...base, context: 0.18, id: 'demo:2', description: 'Find every place the pane is drawn', type: 'Explore', status: 'running', color: PALETTE[1], startedAt: now - 70_000, tokens: 12_400, usd: 0.03, model: 'claude-haiku-4-5-20251001', cacheUntil: now + 45_000, activity: 'Searching hooks/ for ui.render' },
+    { ...base, context: 0.05, id: 'demo:3', parentId: 'demo:2', description: 'Check that every card still fits in a narrow pane when its title is very long and keeps going', status: 'running', color: PALETTE[2], startedAt: now - 20_000, tokens: 3_100, usd: 0.01, model: 'claude-sonnet-5-5', effort: 'medium', cacheUntil: now + 4 * min },
+    { ...base, context: 0.91, id: 'demo:4', description: 'Wait for the permission to run the tests', status: 'waiting', color: PALETTE[3], startedAt: now - 5 * min, tokens: 22_900, usd: 0.21, model: 'claude-sonnet-5-5', effort: 'high', cacheUntil: now - 10_000, activity: 'Asking to run claude plugin test' },
+    { ...base, context: 0.35, id: 'demo:5', description: 'Review the README', type: 'teammate', teammate: true, name: 'reviewer', status: 'idle', color: PALETTE[4], startedAt: now - 9 * min, tokens: 15_000, usd: 0.12, model: 'claude-sonnet-5-5', cacheUntil: now + 30 * min },
+    { ...base, context: 0.47, id: 'demo:6', description: 'Write the tests for the cache timer', status: 'completed', color: PALETTE[5], startedAt: now - 12 * min, endedAt: now - 2 * min, tokens: 31_000, usd: 0.27, model: 'claude-sonnet-5-5' },
+    { ...base, context: 0.12, id: 'demo:7', description: 'Type-check the mod', status: 'failed', color: PALETTE[6], startedAt: now - 8 * min, endedAt: now - min, tokens: 4_800, usd: 0.02, model: 'claude-haiku-4-5-20251001' },
   ]
 }
 

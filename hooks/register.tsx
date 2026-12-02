@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { AgentRow } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, demoRows, isDemo, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, isDemo, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -32,7 +32,12 @@ export const register: Register = (on, options) => {
   const palette: Palette = options.palette === 'two-tone' ? 'two-tone' : 'colorful'
   const notifications = options.notifications !== false
   // What each card shows besides status, time, tokens and cost: all on unless turned off.
-  const show = { activity: options.activity !== false, model: options.model !== false, cache: options.cache !== false }
+  const show = {
+    activity: options.activity !== false,
+    model: options.model !== false,
+    cache: options.cache !== false,
+    context: options.context !== false,
+  }
   const height = heightOf(show.activity)
 
   on('session.start', async ($, e, next) => {
@@ -158,6 +163,7 @@ export const register: Register = (on, options) => {
       extra?: string
       model?: string
       activity?: string
+      context?: number
       tag: string
       color: string
       open: () => Promise<void>
@@ -167,6 +173,8 @@ export const register: Register = (on, options) => {
       const model = c.model ? clip(` · ${c.model}`, Math.max(0, width - 16)) : ''
       const title = clip(c.title, Math.max(8, width - 6 - [...model].length))
       const tag = clip(c.tag, width - 6)
+      // Left out where the pane is too narrow to hold it beside the tag.
+      const bar = c.context !== undefined && width >= [...tag].length + CONTEXT_CELLS + 12 ? contextBar(c.context) : undefined
       return (
         <Box flexDirection="column" marginTop={1}>
           {/* A row Box, not a Text: a Button cannot sit inside a Text. */}
@@ -193,7 +201,11 @@ export const register: Register = (on, options) => {
             </Text>
           ) : null}
           <Text wrap="truncate-end">
-            <Text color={c.color}>{rule(width - [...tag].length - 4)} </Text>
+            <Text color={c.color}>{rule(width - [...tag].length - 4 - (bar ? CONTEXT_CELLS + 1 : 0))} </Text>
+            {/* The context bar: the used part in the card's color, the rest dark, the percentage across both. */}
+            {bar ? <Text backgroundColor={c.color} color="#1e1e1e">{bar.used}</Text> : null}
+            {bar ? <Text backgroundColor="#3a3a3a" color="#d0d0d0">{bar.free}</Text> : null}
+            {bar ? <Text color={c.color}> </Text> : null}
             <Text backgroundColor={c.color} color="#1e1e1e"> {tag} </Text>
             <Text color={c.color}>─</Text>
           </Text>
@@ -258,6 +270,7 @@ export const register: Register = (on, options) => {
                 .join(' · '),
               model: show.model ? modelName(entry.row.model, entry.row.effort) : undefined,
               activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
+              context: show.context ? entry.row.context : undefined,
               tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
               color: colorOf(entry.row, palette),
               open: view(entry.row.id),

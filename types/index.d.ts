@@ -18,6 +18,8 @@ export type AgentRow = {
   effort?: string
   // When the prompt cache of its last request expires, in ms since the epoch.
   cacheUntil?: number
+  // The share of its model's context window in use, 0 to 1.
+  context?: number
 }
 
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }

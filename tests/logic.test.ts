@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, demoRows, isDemo, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, isDemo, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -177,4 +177,15 @@ test('demo agents sit among the real ones in the pane order, active first', () =
   expect(list.slice(firstDone).every(row => FINISHED.has(row.status))).toBe(true)
   expect(list.map(row => row.id)).toContain('a')
   expect(isDemo('a')).toBe(false)
+})
+
+test('the context share follows the engine, and the bar colors only the used part', () => {
+  expect(contextOf({ tokenCount: 50_000, contextWindowSize: 200_000 })).toBe(0.25)
+  expect(contextOf({ tokenCount: 0, contextWindowSize: 200_000 })).toBeUndefined()
+  expect(contextOf({ tokenCount: 10 })).toBeUndefined()
+  expect(contextBar(0.62)).toEqual({ used: '   62%', free: '    ' })
+  expect(contextBar(0.05)).toEqual({ used: ' ', free: '   5%    ' })
+  expect(contextBar(1)).toEqual({ used: '   100%   ', free: '' })
+  const live = { ...agent('a', 'running'), tokenCount: 30_000, contextWindowSize: 200_000 } as AgentInfo
+  expect(merge(merge([], [live], 0), [], 10)[0]?.context).toBe(0.15)
 })
