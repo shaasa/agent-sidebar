@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { AgentRow } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, isDemo, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import type { AgentRow, ToolState } from '../types'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -10,6 +10,7 @@ const TITLE = 'Agents'
 
 const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
 const demo = atom({ plugin: 'agent-sidebar', key: 'demo' } as const, [])
+const tools = atom({ plugin: 'agent-sidebar', key: 'tools' } as const, {} as Record<string, ToolState>)
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
 const skip = atom({ plugin: 'agent-sidebar', key: 'skip' } as const, 0)
@@ -37,6 +38,7 @@ export const register: Register = (on, options) => {
     model: options.model !== false,
     cache: options.cache !== false,
     context: options.context !== false,
+    tools: options.tools !== false,
   }
   const height = heightOf(show.activity)
 
@@ -108,6 +110,23 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // Which tool each loop runs now, and how many it has run: read only, the call goes on unchanged.
+  on('tool.call', async ($, e, next) => {
+    if (!show.tools) return next(e)
+    const key = e.agentId ?? 'main'
+    const id = e.tool_use_id ?? `${key}:${Math.random()}`
+    // The count must never get in the call's way: a failed state write is dropped.
+    await (async () => {
+      const now = await $.clock.now()
+      await update($, tools, old => ({ ...old, [key]: toolStarted(old[key], id, e.tool, now) }))
+    })().catch(() => undefined)
+    try {
+      return await next(e)
+    } finally {
+      await update($, tools, old => ({ ...old, [key]: toolEnded(old[key], id) })).catch(() => undefined)
+    }
+  })
+
   // The pane replaces the engine's agent list under the prompt, which only took room from the chat.
   on('ui.render', { component: 'AgentRow' }, ($, e, next) => next({ ...e, props: { ...e.props, isHidden: true } }))
 
@@ -115,12 +134,14 @@ export const register: Register = (on, options) => {
     const args = e.args.trim().toLowerCase()
     if (args === 'demo off') {
       await update($, demo, () => [])
+      await update($, tools, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
       return { text: 'Demo agents removed.' }
     }
     if (args && args !== 'demo') return { text: 'Usage: /agent-sidebar [demo | demo off]' }
     if (args === 'demo') {
       const now = await $.clock.now()
       await update($, demo, () => demoRows(now))
+      await update($, tools, old => ({ ...old, ...demoTools(now) }))
       await update($, clock, () => now)
     }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
@@ -143,6 +164,7 @@ export const register: Register = (on, options) => {
     const now = Math.max(await read($, clock), session.endedAt ?? 0, ...list.map(row => row.endedAt ?? 0))
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     const folded = await read($, open)
+    const toolMap = await read($, tools)
     const entries = items(list, folded)
     const heights = [CARD_ROWS, ...entries.map(height)]
     const bodyRows = e.props.scroll.bodyRows
@@ -161,6 +183,7 @@ export const register: Register = (on, options) => {
       status: AgentRow['status']
       time: string
       extra?: string
+      tool?: string
       model?: string
       activity?: string
       context?: number
@@ -190,6 +213,7 @@ export const register: Register = (on, options) => {
             <Text dimColor>  {c.kind} · </Text>
             {/* Two-tone keeps the status word plain: the only colors are the cards'. */}
             {palette === 'two-tone' ? <Text>{label.word}</Text> : <Text color={label.color}>{label.word}</Text>}
+            {c.tool ? <Text color={c.color}> · {c.tool}</Text> : null}
             <Text dimColor>
               {' '}· {c.time}{c.extra ? ` · ${c.extra}` : ''}
             </Text>
@@ -235,6 +259,7 @@ export const register: Register = (on, options) => {
             status: session.status,
             time: session.startedAt ? elapsed((session.status === 'running' ? now : (session.endedAt ?? now)) - session.startedAt) : '—',
             extra: sessionUsd ? `${spend(undefined, sessionUsd)} total` : undefined,
+            tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
             tag: 'main',
             color: MAIN_COLOR[palette],
             open: view(),
@@ -272,6 +297,7 @@ export const register: Register = (on, options) => {
               model: show.model ? modelName(entry.row.model, entry.row.effort) : undefined,
               activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
               context: show.context ? entry.row.context : undefined,
+              tool: show.tools ? toolLine(toolMap[entry.row.id], now, !FINISHED.has(entry.row.status)) : undefined,
               tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
               color: colorOf(entry.row, palette),
               open: view(entry.row.id),

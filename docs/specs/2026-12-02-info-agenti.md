@@ -15,7 +15,7 @@ Stato: **implementata, da verificare a schermo** · ramo `main` · versione 0.5.
 | --- | --- | --- | --- | --- | --- |
 | 1 | ⭐ Principale | **Cosa sta facendo** | "sta leggendo i test di logic.ts" | `label`, il riassunto aggiornato dal motore | ✅ fatta (opzione `activity`) |
 | 2 | ⭐ Principale | **Contesto usato** | `▓▓▓░░ 62%` | `tokenCount / contextWindowSize` | ✅ fatta (opzione `context`) |
-| 3 | ⭐ Principale | **Tool in corso** | `⚙ Bash` + numero di chiamate | hook `tool.call`, che dice quale agente la fa | da fare |
+| 3 | ⭐ Principale | **Tool in corso** | `⚙ Bash` + numero di chiamate | hook `tool.call`, che dice quale agente la fa | ✅ fatta (opzione `tools`) |
 | 4 | 👍 Utile | **Modello ed effort** | `sonnet 5.5 · high` | `model`, `effort` | ✅ fatta (opzione `model`) |
 | 5 | 👍 Utile | **Sparkline dell'attività** | `▁▃▅▇▆` | `tokenSamples`: ultime 16 letture, circa una ogni 5s | da fare |
 | 6 | 👍 Utile | **Fermo da…** | `⏸ fermo da 2m` | `lastRequest.at` | da fare |
@@ -46,7 +46,13 @@ Da sapere per tutte:
   - Resta anche sugli agenti finiti (è l'ultima lettura), non occupa righe in più.
   - Sparisce se il pannello è troppo stretto per starci accanto all'etichetta.
   - Non sulla card del main: il motore non dà questo dato per la sessione.
-- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, `context`, tutte `true` di default.
+- **N. 3 — tool in corso**: sulla riga di stato, subito dopo lo stato, nel colore della card: `⚙ Bash 12s · 23 calls`.
+  - Il tool è l'**ultimo partito** fra quelli in corso; il tempo dice da quanto gira: tanto tempo = agente **bloccato** lì.
+  - Finito l'agente, resta solo il **numero di chiamate**.
+  - C'è anche sulla card del **main**.
+  - Il nome dei tool MCP si accorcia: `mcp__…__slack_send_message` → `slack_send_message`.
+  - Il hook legge solo il nome del tool: non cambia né ferma la chiamata.
+- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, `context`, `tools`, tutte `true` di default.
 
 ## Demo finta (`/agent-sidebar demo`)
 - Scelta da Beatrice il 2026-12-02 al posto di una demo con subagenti veri: **istantanea, gratis, mostra tutti i casi**.
@@ -62,6 +68,7 @@ Da sapere per tutte:
 - **CA-4** Ogni opzione a `false` toglie la sua info, e la card torna all'altezza di prima. Test: `heightOf(false)`; a schermo: verifica manuale.
 - **CA-5** `/agent-sidebar demo` mostra tutti gli stati e i casi limite; `demo off` li toglie. Test: `the demo shows every status…`, `demo agents sit among the real ones…`.
 - **CA-6** La barretta del contesto colora solo la parte usata e scrive la %. Test: `the context share follows the engine…`; a schermo: demo.
+- **CA-7** Il tool in corso compare col suo tempo e il conteggio; finito, resta il conteggio. Test: `the tool line shows…`; a schermo: demo.
 - **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (21/21).
 
 ## Verifica manuale (Beatrice)
@@ -76,3 +83,4 @@ Da sapere per tutte:
 - 2026-12-02 — Aggiunta la demo finta (`/agent-sidebar demo`), versione 0.6.0: validate ok, typecheck ok, 23 test verdi.
 - 2026-12-02 — Aggiunta la n. 2, barretta del contesto sul bordo (opzione `context`), versione 0.7.0: validate ok, typecheck ok, 24 test verdi.
 - 2026-12-02 — Barretta del contesto spostata a sinistra sul bordo in basso, su richiesta di Beatrice.
+- 2026-12-02 — Aggiunta la n. 3, tool in corso e numero di chiamate (opzione `tools`), anche sul main: validate ok, typecheck ok, 26 test verdi.

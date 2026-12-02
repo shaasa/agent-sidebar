@@ -22,10 +22,13 @@ export type AgentRow = {
   context?: number
 }
 
+// Each loop's tool calls, by agent id ('main' for the main session): how many so far, and those running now.
+export type ToolState = { calls: number; running: { id: string; name: string; since: number }[] }
+
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean> }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean> }
   }
 }

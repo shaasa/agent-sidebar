@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, isDemo, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -188,4 +188,22 @@ test('the context share follows the engine, and the bar colors only the used par
   expect(contextBar(1)).toEqual({ used: '   100%   ', free: '' })
   const live = { ...agent('a', 'running'), tokenCount: 30_000, contextWindowSize: 200_000 } as AgentInfo
   expect(merge(merge([], [live], 0), [], 10)[0]?.context).toBe(0.15)
+})
+
+test('the tool line shows the latest tool running and the calls so far', () => {
+  let state = toolStarted(undefined, 't1', 'Bash', 0)
+  state = toolStarted(state, 't2', 'mcp__claude_ai_Slack__slack_send_message', 5_000)
+  expect(toolLine(state, 17_000, true)).toBe('⚙ slack_send_message 12s · 2 calls')
+  state = toolEnded(state, 't2')
+  expect(toolLine(state, 20_000, true)).toBe('⚙ Bash 20s · 2 calls')
+  state = toolEnded(state, 't1')
+  expect(toolLine(state, 20_000, true)).toBe('2 calls')
+  expect(toolLine(toolStarted(undefined, 't', 'Read', 0), 1_000, false)).toBe('1 call')
+  expect(toolLine(undefined, 0, true)).toBe('')
+  expect(toolName('Edit')).toBe('Edit')
+})
+
+test('every demo agent has its tool calls', () => {
+  const tools = demoTools(0)
+  expect(demoRows(0).every(row => tools[row.id])).toBe(true)
 })

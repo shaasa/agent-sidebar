@@ -46,7 +46,8 @@ A `↳` before the symbol marks a **nested agent**: another subagent started it,
 - **Model and effort** next to the title, in the card's color: `· sonnet 5.5 · high`.
 - **Prompt cache timer** on the status line: `cache 4m 12s`, then `cache expired`. Resuming an agent whose cache has expired costs more. Shown only while the agent is active.
 - **Context bar** on the left of the closing rule, across from the tag: a small box filled in the card's color as far as the agent's context window is used, with the percentage written across it. Left out when the pane is too narrow.
-- Each one can be turned off with its option: `activity`, `model`, `cache`, `context`.
+- **Tool in use** on the status line, in the card's color: `⚙ Bash 12s · 23 calls`, the tool running now, for how long, and the tool calls so far. A long time on one tool means the agent is stuck on it. Once the agent is done, only the count stays. The main card shows it too.
+- Each one can be turned off with its option: `activity`, `model`, `cache`, `context`, `tools`.
 
 ### Tokens and cost
 - **Tokens and estimated cost** on every card: `8.2k tok · ~$0.31`.
@@ -109,6 +110,7 @@ Set them when you install, later in `/config`, or with:
 | `model` | `true`, `false` | `true` |
 | `cache` | `true`, `false` | `true` |
 | `context` | `true`, `false` | `true` |
+| `tools` | `true`, `false` | `true` |
 
 ### Palette
 
@@ -149,6 +151,7 @@ claude plugin update agent-sidebar@agent-sidebar
 | Hook | What it does |
 | --- | --- |
 | `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) and the session's cost estimate (`$.session.usage`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
+| `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. It reads only the tool's name: it changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
 | `ui.render` on `Pane` | Draws the pane. |

@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow } from '../types'
+import type { AgentRow, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -69,6 +69,27 @@ export const merge = (seen: AgentRow[], live: AgentInfo[], now: number): AgentRo
 export const activityOf = (info: Pick<AgentInfo, 'label' | 'description'>): string | undefined => {
   const text = (info.label ?? '').replace(/\s+/g, ' ').trim()
   return text && text !== info.description.trim() ? text : undefined
+}
+
+// "slack_send_message" for "mcp__claude_ai_Slack__slack_send_message": built-in names stay as they are.
+export const toolName = (tool: string): string => (tool.startsWith('mcp__') ? (tool.split('__').pop() ?? tool) : tool)
+
+// A tool call starts or ends in a loop: the count goes up at the start.
+export const toolStarted = (state: ToolState | undefined, id: string, name: string, now: number): ToolState => ({
+  calls: (state?.calls ?? 0) + 1,
+  running: [...(state?.running ?? []), { id, name: toolName(name), since: now }],
+})
+export const toolEnded = (state: ToolState | undefined, id: string): ToolState => ({
+  calls: state?.calls ?? 0,
+  running: (state?.running ?? []).filter(call => call.id !== id),
+})
+
+// "⚙ Bash 12s · 23 calls" while a tool runs (the latest one started), "23 calls" otherwise.
+export const toolLine = (state: ToolState | undefined, now: number, active: boolean): string => {
+  if (!state?.calls) return ''
+  const calls = `${state.calls} ${state.calls === 1 ? 'call' : 'calls'}`
+  const current = active ? state.running[state.running.length - 1] : undefined
+  return current ? `⚙ ${current.name} ${elapsed(now - current.since)} · ${calls}` : calls
 }
 
 // The share of the context window in use: the latest request's input plus the output so far.
@@ -218,3 +239,14 @@ export const withDemo = (demo: AgentRow[], rows: AgentRow[]): AgentRow[] => {
   const all = [...demo, ...rows]
   return [...all.filter(row => !FINISHED.has(row.status)), ...all.filter(row => FINISHED.has(row.status)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))]
 }
+
+// Tool calls for the demo's agents: some running now, the finished ones with their count only.
+export const demoTools = (now: number): Record<string, ToolState> => ({
+  'demo:1': { calls: 23, running: [{ id: 'demo-t1', name: 'Read', since: now - 2_000 }] },
+  'demo:2': { calls: 41, running: [{ id: 'demo-t2', name: 'Grep', since: now - 1_000 }] },
+  'demo:3': { calls: 4, running: [{ id: 'demo-t3', name: 'Bash', since: now - 95_000 }] },
+  'demo:4': { calls: 12, running: [] },
+  'demo:5': { calls: 9, running: [] },
+  'demo:6': { calls: 30, running: [] },
+  'demo:7': { calls: 6, running: [] },
+})
