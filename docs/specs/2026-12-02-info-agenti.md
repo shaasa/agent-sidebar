@@ -1,13 +1,14 @@
 # Info in più sulle card degli agenti
 
-Stato: **implementata, da verificare a schermo** · ramo `main` · versione 0.5.0
+Stato: **implementata e pubblicata** · ramo `main` · versione 0.11.0 · da verificare a schermo: colore del main e advisor
 
 ## In breve
 - Le card mostrano oggi stato, tempo, token e costo. Il motore espone molto altro.
-- In questo giro ne entrano tre: **cosa sta facendo** (n. 1), **modello ed effort** (n. 4), **scadenza della cache** (n. 8).
+- Fatte sugli agenti: **cosa sta facendo** (n. 1), **contesto** (n. 2), **tool in corso** (n. 3), **modello ed effort** (n. 4), **scadenza della cache** (n. 8).
+- Fatte sul main: contesto, modello, cache, tool, **advisor**, e i **limiti d'uso** 5h/settimanali in un blocco sopra; colore del main a scelta (`main_color`).
 - Ogni info si può **spegnere con un'opzione**, come la palette e le notifiche.
-- Le altre sette restano in elenco qui sotto, per i prossimi giri.
-- Pubblicata su `main` il 2026-12-02, mentre il ricorso alla directory (che cita `755731a`) è in attesa: scelta di Beatrice.
+- Restano da fare le n. 5, 6, 7, 9, 10 (elenco qui sotto).
+- Pubblicate su `main` mentre il ricorso alla directory (che cita `755731a`) è in attesa: scelta di Beatrice.
 
 ## Elenco completo delle info possibili
 
@@ -65,7 +66,7 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
   - C'è anche sulla card del **main**.
   - Il nome dei tool MCP si accorcia: `mcp__…__slack_send_message` → `slack_send_message`.
   - Il hook legge solo il nome del tool: non cambia né ferma la chiamata.
-- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar`): `activity`, `model`, `cache`, `context`, `tools`, `limits`, tutte `true` di default.
+- **Opzioni** (`/plugin configure agent-sidebar@agent-sidebar` oppure `settings.json` → `pluginConfigs`): `activity`, `model`, `advisor`, `cache`, `context`, `tools`, `limits`, tutte `true` di default; `main_color` vuota (colore della palette).
 
 ## Demo finta (`/agent-sidebar demo`)
 - Scelta da Beatrice il 2026-12-02 al posto di una demo con subagenti veri: **istantanea, gratis, mostra tutti i casi**.
@@ -83,13 +84,17 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - **CA-6** La barretta del contesto colora solo la parte usata e scrive la %. Test: `the context share follows the engine…`; a schermo: demo.
 - **CA-7** Il tool in corso compare col suo tempo e il conteggio; finito, resta il conteggio. Test: `the tool line shows…`; a schermo: demo.
 - **CA-8** La card del main mostra barretta del contesto, modello, cache e limiti d'uso. Test: `the main card reads…`; a schermo: sessione vera (la demo non tocca il main).
-- **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (21/21).
+- **NR-1** Scroll, gruppi pieghevoli, token, costo e notifiche funzionano come prima. Test esistenti verdi (30/30 alla 0.11.0).
 
 ## Verifica manuale (Beatrice)
 1. In una sessione col mod aggiornato: `/agent-sidebar demo`.
 2. Controllare: riga `›`, modello accanto al titolo, timer della cache.
 3. Spegnere una opzione alla volta e controllare che l'info sparisca.
 4. Pannello stretto: titolo accorciato, niente righe che vanno a capo.
+5. `main_color` (per esempio `blue` o `#4a90d9`): cambia la card del main e le barrette dei limiti.
+6. Con un advisor attivo: `modello + advisor` accanto al titolo del main e `advisor ×N` dopo una consultazione.
+
+Già verificati da Beatrice: demo, barretta del contesto, tool, card del main, limiti d'uso.
 
 ## Registro
 - 2026-12-02 — Scelte con Beatrice le info n. 1, 4, 8 e le opzioni. Implementate sul ramo `main`: validate ok, typecheck ok, 21 test verdi. Manca la verifica a schermo.
@@ -103,3 +108,4 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - 2026-12-03 — Una riga vuota fra le barrette dei limiti, su richiesta di Beatrice (attaccate non erano belle). Versione 0.9.1.
 - 2026-12-03 — Opzione `main_color` (nome o colore hex) per la card del main e le barrette dei limiti: a Beatrice non piace il rosso-arancio. Versione 0.10.0.
 - 2026-12-03 — Pannello di tutte le sessioni scartato per ora (Beatrice: «al momento non ci serve»). Aggiunto l'advisor (M7) con opzione `advisor`. Ogni info è un'opzione attivabile dalla configurazione guidata (`/plugin configure`) o da `settings.json` → `pluginConfigs`; README con la tabella completa. Versione 0.11.0.
+- 2026-12-03 — 0.11.0 pubblicata su GitHub (`ef34087`, `692ca68`) e aggiornata da Beatrice con `/plugin` update. Da verificare a schermo: colore del main e advisor.

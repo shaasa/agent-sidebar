@@ -16,7 +16,7 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 ## Features
 
 ### A card for every agent
-- **The main session** on top, always in the same color, with its status, turn time and the session's total cost.
+- **The main session** on top, in a color of your choice (`main_color`), with its status, turn time and the session's total cost.
 - **One card per agent**, in a color that stays the same for the whole session.
 - **Kind** of agent: `teammate` or `subagent`.
 - **Status** at a glance: queued, running, waiting, idle, done, failed, stopped.
