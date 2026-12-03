@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAIN_COLORS, PALETTE, mainColor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -234,4 +234,13 @@ test('the main card color: a name, a hex color, or the palette default', () => {
   expect(mainColor('', 'colorful')).toBe('#d97757')
   expect(mainColor('nope', 'two-tone')).toBe('#8a8a8a')
   expect(mainColor(undefined, 'two-tone')).toBe('#8a8a8a')
+})
+
+test('the advisor shows after the model, and its calls once there is one', () => {
+  expect(withAdvisor('opus 5.5', 'fable')).toBe('opus 5.5 + fable')
+  expect(withAdvisor('sonnet 5.5 · high', 'claude-opus-5-5')).toBe('sonnet 5.5 · high + opus 5.5')
+  expect(withAdvisor('opus 5.5')).toBe('opus 5.5')
+  expect(withAdvisor('', 'fable')).toBe('+ fable')
+  expect(advisorCalls(3)).toBe('advisor ×3')
+  expect(advisorCalls(0)).toBe('')
 })

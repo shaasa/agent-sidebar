@@ -66,7 +66,8 @@ Above the main card, one line per usage window of your Claude plan:
 ### The main card
 The main session's card shows the same kind of figures, from Claude Code's status line data:
 - **Context bar** for the main conversation, on the left of the closing rule.
-- **Model** next to the title.
+- **Model** next to the title, and the **advisor** model after it when one is set: `opus 5.5 + fable`.
+- **Advisor calls**: `advisor ×3`, how many times the model consulted it. Agent cards show it too, once they have consulted it.
 - **Prompt cache timer**: `cache 4m 12s`. It keeps counting while you are away from the keyboard, updated every 5 seconds.
 - **Tool in use** and the **session total cost**.
 
@@ -117,23 +118,34 @@ In the desktop app, where `/plugin` does not run: click **+** next to the prompt
 
 ## Options
 
-Set them when you install, later in `/config`, or with:
+Every part of the pane beyond status and time can be turned on or off. Set the options when you install, later in `/config`, or with the guided setup:
 
 ```
 /plugin configure agent-sidebar@agent-sidebar
 ```
 
-| Option | Values | Default |
-| --- | --- | --- |
-| `palette` | `colorful`, `two-tone` | `colorful` |
-| `notifications` | `true`, `false` | `true` |
-| `activity` | `true`, `false` | `true` |
-| `model` | `true`, `false` | `true` |
-| `cache` | `true`, `false` | `true` |
-| `context` | `true`, `false` | `true` |
-| `tools` | `true`, `false` | `true` |
-| `limits` | `true`, `false` | `true` |
-| `main_color` | `orange`, `blue`, `teal`, `green`, `yellow`, `purple`, `pink`, `gray`, `white`, or a hex color like `#7aa2f7` | empty: the palette's |
+Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
+
+```json
+"pluginConfigs": {
+  "agent-sidebar@agent-sidebar": {
+    "options": { "palette": "two-tone", "main_color": "blue", "limits": false }
+  }
+}
+```
+
+| Option | What it shows | Values | Default |
+| --- | --- | --- | --- |
+| `palette` | The cards' colors | `colorful`, `two-tone` | `colorful` |
+| `main_color` | The main card's color, and the plan usage bars' | `orange`, `blue`, `teal`, `green`, `yellow`, `purple`, `pink`, `gray`, `white`, or a hex color like `#7aa2f7` | empty: the palette's |
+| `notifications` | A system notification when an agent finishes or fails | `true`, `false` | `true` |
+| `activity` | The `›` line: what each agent is doing | `true`, `false` | `true` |
+| `model` | The model and effort next to each title | `true`, `false` | `true` |
+| `advisor` | The advisor model after the main model, and `advisor ×3`: its calls | `true`, `false` | `true` |
+| `cache` | The prompt cache timer | `true`, `false` | `true` |
+| `context` | The context bar | `true`, `false` | `true` |
+| `tools` | The tool in use and the tool calls so far | `true`, `false` | `true` |
+| `limits` | The plan usage bars above the main card | `true`, `false` | `true` |
 
 ### Palette
 
@@ -178,6 +190,7 @@ claude plugin update agent-sidebar@agent-sidebar
 | Hook | What it does |
 | --- | --- |
 | `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
+| `turn.step` | Counts the advisor calls in each step's result, for the cards. It changes nothing in the step. |
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. It reads only the tool's name: it changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
@@ -196,6 +209,7 @@ Every call the mod makes, and what it does:
 | `$.agent.list` | Reads the session's subagents and teammates. | No |
 | `$.session.usage` | Reads the session's cost estimate, context use, prompt cache and plan usage windows: the figures of `/cost` and the status line. | No |
 | `$.session.model` | Reads the main session's model. | No |
+| `$.settings.read` | Reads the `advisorModel` setting, to show the advisor's model. | No |
 | `$.clock.every`, `$.clock.now` | Run the once-a-second refresh and read the time. | No |
 | `$.command.register` | Adds the `/agent-sidebar` command. | No |
 | `$.state.get`, `$.state.set` | Keep what the pane shows in the session's memory. | No |

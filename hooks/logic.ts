@@ -165,6 +165,13 @@ export const modelName = (model?: string, effort?: string): string => {
   return effort ? `${short} · ${effort}` : short
 }
 
+// "sonnet 5.5 · high + fable": the advisor model after the model, when there is one.
+export const withAdvisor = (model: string, advisor?: string): string =>
+  advisor ? (model ? `${model} + ${modelName(advisor)}` : `+ ${modelName(advisor)}`) : model
+
+// "advisor ×3": how many times the model consulted its advisor; nothing before the first.
+export const advisorCalls = (n?: number): string => (n ? `advisor ×${n}` : '')
+
 // "cache 4m 12s" while the prompt cache holds, "cache expired" after.
 export const cacheLeft = (until: number | undefined, now: number): string =>
   until === undefined ? '' : until > now ? `cache ${elapsed(until - now)}` : 'cache expired'
@@ -300,3 +307,6 @@ export const demoTools = (now: number): Record<string, ToolState> => ({
   'demo:6': { calls: 30, running: [] },
   'demo:7': { calls: 6, running: [] },
 })
+
+// Advisor calls for the demo's agents.
+export const demoAdvisor = (): Record<string, number> => ({ 'demo:1': 3, 'demo:4': 1 })

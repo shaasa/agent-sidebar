@@ -39,6 +39,7 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 | M3 | **Scadenza della cache** | `cache 4m 12s` | `usage.promptCache.expiresAt` | ✅ fatta |
 | M4 | **Limiti d'uso** | blocco **sopra il main**: una riga per finestra con barretta, % e ora del reset (`5h … resets 15:30`, `7d … resets Sat 6 Dec, 09:00`) | `usage.rateLimits` (finestra 5 ore, settimanale), opzione `limits` | ✅ fatta |
 | M5 | **Tool in corso** | `⚙ Bash 12s · 23 calls` | hook `tool.call` | ✅ fatta |
+| M7 | **Advisor** | `opus 5.5 + fable` accanto al modello, `advisor ×3` sulla riga di stato (anche sugli agenti che l'hanno usato) | impostazione `advisorModel`, chiamate dal hook `turn.step`, opzione `advisor` | ✅ fatta |
 | M6 | **Costo totale** | `~$1.84 total` | `usage.cost` | ✅ c'era già |
 
 ## Decisioni di questo giro
@@ -101,3 +102,4 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - 2026-12-03 — Limiti d'uso spostati dalla riga del main a un blocco sopra il main: barretta (ambra da 75%, rossa da 90%), % e reset in ora locale (ora per la 5h, giorno e ora per la settimanale); finti durante la demo se il piano non li dà. Versione 0.9.0: validate ok, typecheck ok, 28 test verdi.
 - 2026-12-03 — Una riga vuota fra le barrette dei limiti, su richiesta di Beatrice (attaccate non erano belle). Versione 0.9.1.
 - 2026-12-03 — Opzione `main_color` (nome o colore hex) per la card del main e le barrette dei limiti: a Beatrice non piace il rosso-arancio. Versione 0.10.0.
+- 2026-12-03 — Pannello di tutte le sessioni scartato per ora (Beatrice: «al momento non ci serve»). Aggiunto l'advisor (M7) con opzione `advisor`. Ogni info è un'opzione attivabile dalla configurazione guidata (`/plugin configure`) o da `settings.json` → `pluginConfigs`; README con la tabella completa. Versione 0.11.0.

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRow, MainInfo, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, mainColor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -11,6 +11,7 @@ const TITLE = 'Agents'
 const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
 const demo = atom({ plugin: 'agent-sidebar', key: 'demo' } as const, [])
 const sessionInfo = atom({ plugin: 'agent-sidebar', key: 'session' } as const, {} as MainInfo)
+const advisor = atom({ plugin: 'agent-sidebar', key: 'advisor' } as const, {} as Record<string, number>)
 const tools = atom({ plugin: 'agent-sidebar', key: 'tools' } as const, {} as Record<string, ToolState>)
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
@@ -50,6 +51,7 @@ export const register: Register = (on, options) => {
     context: options.context !== false,
     tools: options.tools !== false,
     limits: options.limits !== false,
+    advisor: options.advisor !== false,
   }
   const height = heightOf(show.activity)
 
@@ -88,7 +90,11 @@ export const register: Register = (on, options) => {
         const usage = await $.session.usage()
         const usd = usage.cost?.usd ?? 0
         if (usd !== (await read($, total))) await update($, total, () => usd)
-        const info = mainInfo(usage, await $.session.model().catch(() => undefined))
+        const advisorModel = await $.settings.read({ key: 'advisorModel' }).catch(() => undefined)
+        const info = {
+          ...mainInfo(usage, await $.session.model().catch(() => undefined)),
+          advisor: typeof advisorModel === 'string' && advisorModel ? advisorModel : undefined,
+        }
         if (JSON.stringify(info) !== JSON.stringify(await read($, sessionInfo))) await update($, sessionInfo, () => info)
         // The clock ticks every second only while someone is working: no redraws at rest.
         // At rest, a warm prompt cache still counts down on the main card, every 5 seconds.
@@ -111,6 +117,19 @@ export const register: Register = (on, options) => {
   })
 
   // The main session's own turns: no agentId. A subagent's turns carry theirs.
+  // Counts the times each loop's model consulted the advisor: the API runs it inside the request,
+  // so it shows only in the step's result. Read only: the step goes on unchanged.
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* next(e)
+    if (!result || !show.advisor) return result
+    const calls = (result.serverToolUses ?? []).filter(use => use.name === 'advisor').length
+    if (calls) {
+      const key = e.agentId ?? 'main'
+      await update($, advisor, old => ({ ...old, [key]: (old[key] ?? 0) + calls })).catch(() => undefined)
+    }
+    return result
+  })
+
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
       const now = await $.clock.now()
@@ -152,6 +171,7 @@ export const register: Register = (on, options) => {
     if (args === 'demo off') {
       await update($, demo, () => [])
       await update($, tools, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
+      await update($, advisor, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
       return { text: 'Demo agents removed.' }
     }
     if (args && args !== 'demo') return { text: 'Usage: /agent-sidebar [demo | demo off]' }
@@ -159,6 +179,7 @@ export const register: Register = (on, options) => {
       const now = await $.clock.now()
       await update($, demo, () => demoRows(now))
       await update($, tools, old => ({ ...old, ...demoTools(now) }))
+      await update($, advisor, old => ({ ...old, ...demoAdvisor() }))
       await update($, clock, () => now)
     }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
@@ -183,6 +204,7 @@ export const register: Register = (on, options) => {
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     const folded = await read($, open)
     const toolMap = await read($, tools)
+    const advisorMap = await read($, advisor)
     const sessionData = await read($, sessionInfo)
     const usage = await usageOf($, show.limits)
     const entries = items(list, folded)
@@ -302,11 +324,12 @@ export const register: Register = (on, options) => {
             // Cache first, then the total: a narrow pane cuts the end.
             extra: [
               show.cache ? cacheLeft(sessionData.cacheUntil, now) : '',
+              show.advisor ? advisorCalls(advisorMap.main) : '',
               sessionUsd ? `${spend(undefined, sessionUsd)} total` : '',
             ]
               .filter(Boolean)
               .join(' · '),
-            model: show.model ? modelName(sessionData.model) : undefined,
+            model: show.model ? withAdvisor(modelName(sessionData.model), show.advisor ? sessionData.advisor : undefined) : undefined,
             context: show.context ? sessionData.context : undefined,
             tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
             tag: 'main',
@@ -338,12 +361,16 @@ export const register: Register = (on, options) => {
               // Cache and tokens before the type: a narrow pane cuts the end of the line.
               extra: [
                 show.cache && !FINISHED.has(entry.row.status) ? cacheLeft(entry.row.cacheUntil, now) : '',
+                show.advisor ? advisorCalls(advisorMap[entry.row.id]) : '',
                 spend(entry.row.tokens, entry.row.usd),
                 entry.row.name ? entry.row.type : '',
               ]
                 .filter(Boolean)
                 .join(' · '),
-              model: show.model ? modelName(entry.row.model, entry.row.effort) : undefined,
+              // An agent shows the advisor once it has consulted it.
+              model: show.model
+                ? withAdvisor(modelName(entry.row.model, entry.row.effort), show.advisor && advisorMap[entry.row.id] ? (sessionData.advisor ?? 'advisor') : undefined)
+                : undefined,
               activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
               context: show.context ? entry.row.context : undefined,
               tool: show.tools ? toolLine(toolMap[entry.row.id], now, !FINISHED.has(entry.row.status)) : undefined,
