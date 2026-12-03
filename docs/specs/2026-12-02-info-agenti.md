@@ -100,3 +100,4 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - 2026-12-02 — Fatte M1–M4 sulla card del main (opzione nuova `limits`; a riposo la cache del main si aggiorna ogni 5 secondi), versione 0.8.0: validate ok, typecheck ok, 27 test verdi.
 - 2026-12-03 — Limiti d'uso spostati dalla riga del main a un blocco sopra il main: barretta (ambra da 75%, rossa da 90%), % e reset in ora locale (ora per la 5h, giorno e ora per la settimanale); finti durante la demo se il piano non li dà. Versione 0.9.0: validate ok, typecheck ok, 28 test verdi.
 - 2026-12-03 — Una riga vuota fra le barrette dei limiti, su richiesta di Beatrice (attaccate non erano belle). Versione 0.9.1.
+- 2026-12-03 — Opzione `main_color` (nome o colore hex) per la card del main e le barrette dei limiti: a Beatrice non piace il rosso-arancio. Versione 0.10.0.

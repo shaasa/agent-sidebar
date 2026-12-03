@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRow, MainInfo, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, mainColor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -41,6 +41,7 @@ async function usageOf($: EngineInterface, enabled: boolean) {
 export const register: Register = (on, options) => {
   const palette: Palette = options.palette === 'two-tone' ? 'two-tone' : 'colorful'
   const notifications = options.notifications !== false
+  const mainHue = mainColor(options.main_color, palette)
   // What each card shows besides status, time, tokens and cost: all on unless turned off.
   const show = {
     activity: options.activity !== false,
@@ -276,7 +277,7 @@ export const register: Register = (on, options) => {
                 <Box key="usage" flexDirection="column" marginTop={1}>
                   {usage.map((limit, i) => {
                     const bar = contextBar(limit.pct / 100)
-                    const color = limitColor(limit.pct, MAIN_COLOR[palette])
+                    const color = limitColor(limit.pct, mainHue)
                     return (
                       // A blank line between the bars: stacked, they read as one block.
                       <Box key={limit.name} marginTop={i ? 1 : 0}>
@@ -309,7 +310,7 @@ export const register: Register = (on, options) => {
             context: show.context ? sessionData.context : undefined,
             tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
             tag: 'main',
-            color: MAIN_COLOR[palette],
+            color: mainHue,
             open: view(),
           }),
           ...entries.map(entry =>

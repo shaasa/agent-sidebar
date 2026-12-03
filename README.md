@@ -133,6 +133,7 @@ Set them when you install, later in `/config`, or with:
 | `context` | `true`, `false` | `true` |
 | `tools` | `true`, `false` | `true` |
 | `limits` | `true`, `false` | `true` |
+| `main_color` | `orange`, `blue`, `teal`, `green`, `yellow`, `purple`, `pink`, `gray`, `white`, or a hex color like `#7aa2f7` | empty: the palette's |
 
 ### Palette
 
@@ -140,6 +141,10 @@ Set them when you install, later in `/config`, or with:
 | --- | --- |
 | `colorful` | Every agent gets its own color; the main session is always Claude orange. |
 | `two-tone` | Only two muted colors: blue-gray for **teammates**, sand for **subagents**. The main session is always **gray**, and status words are plain. |
+
+### Main card color
+
+`main_color` sets the color of the main card and of the plan usage bars. Left empty, the main card is Claude orange in `colorful` and gray in `two-tone`. A value it does not know keeps that default.
 
 ### Notifications
 

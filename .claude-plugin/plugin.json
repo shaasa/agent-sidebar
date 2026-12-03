@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens and cost",
   "author": {
     "name": "shaasa",
@@ -76,6 +76,12 @@
       "title": "Plan usage",
       "description": "Show above the main card how much of the plan's usage windows (5 hours, 7 days) is used, and when each resets.",
       "default": true
+    },
+    "main_color": {
+      "type": "string",
+      "title": "Main card color",
+      "description": "Color of the main card and of the plan usage bars: orange, blue, teal, green, yellow, purple, pink, gray, white, or a hex color such as #7aa2f7. Empty keeps the palette's.",
+      "default": ""
     }
   }
 }

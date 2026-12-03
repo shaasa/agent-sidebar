@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAIN_COLORS, PALETTE, mainColor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -226,4 +226,12 @@ test('usage windows: reset time, color by how much is used, rows above the main 
   expect(limitColor(95, '#d97757')).toBe('#ff5c5c')
   expect(limitsHeight(demoLimits(now))).toBe(4)
   expect(limitsHeight(undefined)).toBe(0)
+})
+
+test('the main card color: a name, a hex color, or the palette default', () => {
+  expect(mainColor('Blue', 'colorful')).toBe(MAIN_COLORS.blue)
+  expect(mainColor('#7AA2F7', 'colorful')).toBe('#7aa2f7')
+  expect(mainColor('', 'colorful')).toBe('#d97757')
+  expect(mainColor('nope', 'two-tone')).toBe('#8a8a8a')
+  expect(mainColor(undefined, 'two-tone')).toBe('#8a8a8a')
 })

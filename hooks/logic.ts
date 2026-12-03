@@ -187,6 +187,17 @@ export const TEAMMATE_COLOR = '#7f9fbf'
 export const SUBAGENT_COLOR = '#bfa57f'
 export const MAIN_COLOR: Record<Palette, string> = { colorful: '#d97757', 'two-tone': '#8a8a8a' }
 
+// The main card's color from the `main_color` option: a name from this list or a hex color; anything else keeps the palette's.
+export const MAIN_COLORS: Record<string, string> = {
+  orange: '#d97757', blue: '#5fa8ff', teal: '#3dd6c4', green: '#7bd95f', yellow: '#e0e070',
+  purple: '#b18cff', pink: '#ff6fb5', gray: '#8a8a8a', white: '#d0d0d0',
+}
+export const mainColor = (option: unknown, palette: Palette): string => {
+  const value = typeof option === 'string' ? option.trim().toLowerCase() : ''
+  if (MAIN_COLORS[value]) return MAIN_COLORS[value]!
+  return /^#[0-9a-f]{6}$/.test(value) ? value : MAIN_COLOR[palette]
+}
+
 export const colorOf = (row: AgentRow, palette: Palette): string =>
   palette === 'two-tone' ? (row.teammate ? TEAMMATE_COLOR : SUBAGENT_COLOR) : (row.color ?? PALETTE[0]!)
 
