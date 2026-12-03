@@ -27,7 +27,7 @@ export type ToolState = { calls: number; running: { id: string; name: string; si
 
 // What the engine tells of the main session beside its status: context share (0 to 1), prompt cache
 // expiry, model, and the plan's usage windows ("5h", "7d") with their percentage used.
-export type MainInfo = { context?: number; cacheUntil?: number; model?: string; limits?: { name: string; pct: number }[] }
+export type MainInfo = { context?: number; cacheUntil?: number; model?: string; limits?: { name: string; pct: number; resetsAt?: number }[] }
 
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }
 

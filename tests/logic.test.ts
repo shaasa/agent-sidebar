@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, limitsLine, mainInfo, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, PALETTE, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -210,11 +210,20 @@ test('every demo agent has its tool calls', () => {
 
 test('the main card reads context, cache, model and the plan windows from the session', () => {
   const info = mainInfo(
-    { context: { percent: 42 }, promptCache: { expiresAt: 9_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 42.4 }, { kind: 'seven_day', percentUsed: 18 }] },
+    { context: { percent: 42 }, promptCache: { expiresAt: 9_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 42.4, resetsAt: '2026-12-03T15:30:00Z' }, { kind: 'seven_day', percentUsed: 18 }] },
     'claude-opus-5-5',
   )
-  expect(info).toEqual({ context: 0.42, cacheUntil: 9_000, model: 'claude-opus-5-5', limits: [{ name: '5h', pct: 42 }, { name: '7d', pct: 18 }] })
-  expect(limitsLine(info.limits)).toBe('5h 42% · 7d 18%')
+  expect(info).toEqual({ context: 0.42, cacheUntil: 9_000, model: 'claude-opus-5-5', limits: [{ name: '5h', pct: 42, resetsAt: Date.parse('2026-12-03T15:30:00Z') }, { name: '7d', pct: 18, resetsAt: undefined }] })
   expect(mainInfo({ context: {}, rateLimits: [] }, '')).toEqual({ context: undefined, cacheUntil: undefined, model: undefined, limits: undefined })
-  expect(limitsLine(undefined)).toBe('')
+})
+
+test('usage windows: reset time, color by how much is used, rows above the main card', () => {
+  const now = new Date(2026, 11, 3, 10, 0).getTime()
+  expect(resetTime(new Date(2026, 11, 3, 15, 30).getTime(), now)).toBe('15:30')
+  expect(resetTime(new Date(2026, 11, 8, 9, 5).getTime(), now)).toBe('Tue 8 Dec, 09:05')
+  expect(limitColor(42, '#d97757')).toBe('#d97757')
+  expect(limitColor(80, '#d97757')).toBe('#ffc531')
+  expect(limitColor(95, '#d97757')).toBe('#ff5c5c')
+  expect(limitsHeight(demoLimits(now))).toBe(3)
+  expect(limitsHeight(undefined)).toBe(0)
 })

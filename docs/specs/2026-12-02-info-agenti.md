@@ -37,7 +37,7 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 | M1 | **Contesto usato** | barretta come sugli agenti, a sinistra sul bordo in basso | `usage.context.percent` | ✅ fatta |
 | M2 | **Modello** | `· opus 5.5` accanto al titolo (l'effort del main il motore non lo dà) | `$.session.model()` | ✅ fatta |
 | M3 | **Scadenza della cache** | `cache 4m 12s` | `usage.promptCache.expiresAt` | ✅ fatta |
-| M4 | **Limiti d'uso** | `5h 42%` | `usage.rateLimits` (finestra 5 ore, settimanale), opzione `limits` | ✅ fatta |
+| M4 | **Limiti d'uso** | blocco **sopra il main**: una riga per finestra con barretta, % e ora del reset (`5h … resets 15:30`, `7d … resets Sat 6 Dec, 09:00`) | `usage.rateLimits` (finestra 5 ore, settimanale), opzione `limits` | ✅ fatta |
 | M5 | **Tool in corso** | `⚙ Bash 12s · 23 calls` | hook `tool.call` | ✅ fatta |
 | M6 | **Costo totale** | `~$1.84 total` | `usage.cost` | ✅ c'era già |
 
@@ -98,3 +98,4 @@ Il motore le dà per la sessione principale con `$.session.usage()` e `$.session
 - 2026-12-02 — Barretta del contesto spostata a sinistra sul bordo in basso, su richiesta di Beatrice.
 - 2026-12-02 — Aggiunta la n. 3, tool in corso e numero di chiamate (opzione `tools`), anche sul main: validate ok, typecheck ok, 26 test verdi.
 - 2026-12-02 — Fatte M1–M4 sulla card del main (opzione nuova `limits`; a riposo la cache del main si aggiorna ogni 5 secondi), versione 0.8.0: validate ok, typecheck ok, 27 test verdi.
+- 2026-12-03 — Limiti d'uso spostati dalla riga del main a un blocco sopra il main: barretta (ambra da 75%, rossa da 90%), % e reset in ora locale (ora per la 5h, giorno e ora per la settimanale); finti durante la demo se il piano non li dà. Versione 0.9.0: validate ok, typecheck ok, 28 test verdi.

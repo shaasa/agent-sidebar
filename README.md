@@ -49,12 +49,24 @@ A `↳` before the symbol marks a **nested agent**: another subagent started it,
 - **Tool in use** on the status line, in the card's color: `⚙ Bash 12s · 23 calls`, the tool running now, for how long, and the tool calls so far. A long time on one tool means the agent is stuck on it. Once the agent is done, only the count stays. The main card shows it too.
 - Each one can be turned off with its option: `activity`, `model`, `cache`, `context`, `tools`.
 
+### Plan usage
+Above the main card, one line per usage window of your Claude plan:
+
+```
+5h  [▓▓▓▓42%   ] resets 15:30
+7d  [▓▓▓▓▓▓▓81%] resets Sat 6 Dec, 09:00
+```
+
+- A bar filled as far as the window is used, with the percentage inside: amber from 75%, red from 90%.
+- **When it resets**, in your local time: the hour for the 5-hour window, day and hour for the weekly one.
+- Only on plans that have these windows. During `/agent-sidebar demo` made-up ones show if your plan gives none.
+- Turn it off with the `limits` option.
+
 ### The main card
 The main session's card shows the same kind of figures, from Claude Code's status line data:
 - **Context bar** for the main conversation, on the left of the closing rule.
 - **Model** next to the title.
 - **Prompt cache timer**: `cache 4m 12s`. It keeps counting while you are away from the keyboard, updated every 5 seconds.
-- **Plan usage**: `5h 42% · 7d 18%`, how much of the plan's 5-hour and 7-day windows is used. Only on plans that have them. Turn it off with the `limits` option.
 - **Tool in use** and the **session total cost**.
 
 ### Tokens and cost

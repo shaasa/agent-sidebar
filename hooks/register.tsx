@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRow, MainInfo, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, limitsLine, mainInfo, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -30,6 +30,14 @@ const LABEL: Record<AgentRow['status'], { icon: string; word: string; color: str
   killed: { icon: '■', word: 'stopped', color: 'inactive' },
 }
 
+// The plan's usage windows shown above the main card; made-up ones during the demo when the plan gives none.
+async function usageOf($: EngineInterface, enabled: boolean) {
+  if (!enabled) return []
+  const real = (await read($, sessionInfo)).limits ?? []
+  if (real.length || !(await read($, demo)).length) return real
+  return demoLimits(await read($, clock))
+}
+
 export const register: Register = (on, options) => {
   const palette: Palette = options.palette === 'two-tone' ? 'two-tone' : 'colorful'
   const notifications = options.notifications !== false
@@ -43,6 +51,7 @@ export const register: Register = (on, options) => {
     limits: options.limits !== false,
   }
   const height = heightOf(show.activity)
+
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -158,7 +167,8 @@ export const register: Register = (on, options) => {
 
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const heights = [CARD_ROWS, ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(height)]
+    const usage = await usageOf($, show.limits)
+    const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS, ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(height)]
     await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
   })
@@ -173,8 +183,9 @@ export const register: Register = (on, options) => {
     const folded = await read($, open)
     const toolMap = await read($, tools)
     const sessionData = await read($, sessionInfo)
+    const usage = await usageOf($, show.limits)
     const entries = items(list, folded)
-    const heights = [CARD_ROWS, ...entries.map(height)]
+    const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS, ...entries.map(height)]
     const bodyRows = e.props.scroll.bodyRows
     const closed = list.filter(row => groupOf(row) === 'closed').length
     const idle = list.filter(row => groupOf(row) === 'idle').length
@@ -260,16 +271,33 @@ export const register: Register = (on, options) => {
           {below ? <Text dimColor> · ↓ {below} more</Text> : null}
         </Text>
         {[
+          ...(usage.length
+            ? [
+                <Box key="usage" flexDirection="column" marginTop={1}>
+                  {usage.map(limit => {
+                    const bar = contextBar(limit.pct / 100)
+                    const color = limitColor(limit.pct, MAIN_COLOR[palette])
+                    return (
+                      <Text key={limit.name} wrap="truncate-end">
+                        <Text bold>{limit.name.padEnd(3)}</Text>
+                        <Text backgroundColor={color} color="#1e1e1e">{bar.used}</Text>
+                        <Text backgroundColor="#3a3a3a" color="#d0d0d0">{bar.free}</Text>
+                        <Text dimColor>{limit.resetsAt ? ` resets ${resetTime(limit.resetsAt, now)}` : ''}</Text>
+                      </Text>
+                    )
+                  })}
+                </Box>,
+              ]
+            : []),
           card({
             key: 'agent:main',
             title: `${session.status === 'running' ? '●' : '◌'} Main session`,
             kind: 'main',
             status: session.status,
             time: session.startedAt ? elapsed((session.status === 'running' ? now : (session.endedAt ?? now)) - session.startedAt) : '—',
-            // Cache first, then the plan's windows, then the total: a narrow pane cuts the end.
+            // Cache first, then the total: a narrow pane cuts the end.
             extra: [
               show.cache ? cacheLeft(sessionData.cacheUntil, now) : '',
-              show.limits ? limitsLine(sessionData.limits) : '',
               sessionUsd ? `${spend(undefined, sessionUsd)} total` : '',
             ]
               .filter(Boolean)

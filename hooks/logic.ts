@@ -99,19 +99,41 @@ export const contextOf = (info: Pick<AgentInfo, 'tokenCount' | 'contextWindowSiz
 // The main session's figures, from `$.session.usage()` and `$.session.model()`.
 const LIMIT_NAME: Record<string, string> = { five_hour: '5h', seven_day: '7d', spend_limit: 'spend' }
 export const mainInfo = (
-  usage: { context: { percent?: number }; promptCache?: { expiresAt?: number }; rateLimits: { kind: string; percentUsed: number }[] },
+  usage: { context: { percent?: number }; promptCache?: { expiresAt?: number }; rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[] },
   model: string | undefined,
 ): MainInfo => ({
   context: usage.context.percent !== undefined ? Math.min(1, usage.context.percent / 100) : undefined,
   cacheUntil: usage.promptCache?.expiresAt,
   model: model || undefined,
   limits: usage.rateLimits.length
-    ? usage.rateLimits.map(limit => ({ name: LIMIT_NAME[limit.kind] ?? limit.kind, pct: Math.round(limit.percentUsed) }))
+    ? usage.rateLimits.map(limit => ({
+        name: LIMIT_NAME[limit.kind] ?? limit.kind,
+        pct: Math.round(limit.percentUsed),
+        resetsAt: limit.resetsAt ? Date.parse(limit.resetsAt) || undefined : undefined,
+      }))
     : undefined,
 })
 
-// "5h 42% · 7d 18%": how much of each usage window of the plan is gone.
-export const limitsLine = (limits?: MainInfo['limits']): string => (limits ?? []).map(limit => `${limit.name} ${limit.pct}%`).join(' · ')
+// When a usage window resets, in local time: "15:30" within a day, "Thu 4 Dec, 09:00" further off.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const resetTime = (at: number, now: number): string => {
+  const d = new Date(at)
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return at - now < 24 * 3_600_000 ? time : `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${time}`
+}
+
+// The usage bar's color: the main card's below 75%, then amber, then red from 90%.
+export const limitColor = (pct: number, base: string): string => (pct >= 90 ? '#ff5c5c' : pct >= 75 ? '#ffc531' : base)
+
+// Above the main card: a blank line, then one line per usage window.
+export const limitsHeight = (limits?: MainInfo['limits']): number => (limits?.length ? 1 + limits.length : 0)
+
+// Usage windows for the demo, when the plan gives none: a 5-hour one and a weekly one.
+export const demoLimits = (now: number): NonNullable<MainInfo['limits']> => [
+  { name: '5h', pct: 42, resetsAt: now + 2 * 3_600_000 + 13 * 60_000 },
+  { name: '7d', pct: 81, resetsAt: now + 3 * 86_400_000 },
+]
 
 // The context bar on the closing rule: `cells` wide, the percentage in the middle,
 // split where the used part ends so it can be drawn in two colors.

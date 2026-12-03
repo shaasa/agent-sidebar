@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens and cost",
   "author": {
     "name": "shaasa",
@@ -74,7 +74,7 @@
     "limits": {
       "type": "boolean",
       "title": "Plan usage",
-      "description": "Show on the main card how much of the plan's usage windows (5 hours, 7 days) is used.",
+      "description": "Show above the main card how much of the plan's usage windows (5 hours, 7 days) is used, and when each resets.",
       "default": true
     }
   }
