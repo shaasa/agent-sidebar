@@ -224,6 +224,6 @@ test('usage windows: reset time, color by how much is used, rows above the main 
   expect(limitColor(42, '#d97757')).toBe('#d97757')
   expect(limitColor(80, '#d97757')).toBe('#ffc531')
   expect(limitColor(95, '#d97757')).toBe('#ff5c5c')
-  expect(limitsHeight(demoLimits(now))).toBe(3)
+  expect(limitsHeight(demoLimits(now))).toBe(4)
   expect(limitsHeight(undefined)).toBe(0)
 })

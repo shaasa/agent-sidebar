@@ -126,8 +126,8 @@ export const resetTime = (at: number, now: number): string => {
 // The usage bar's color: the main card's below 75%, then amber, then red from 90%.
 export const limitColor = (pct: number, base: string): string => (pct >= 90 ? '#ff5c5c' : pct >= 75 ? '#ffc531' : base)
 
-// Above the main card: a blank line, then one line per usage window.
-export const limitsHeight = (limits?: MainInfo['limits']): number => (limits?.length ? 1 + limits.length : 0)
+// Above the main card: a blank line, then one line per usage window, a blank line between them.
+export const limitsHeight = (limits?: MainInfo['limits']): number => (limits?.length ? 2 * limits.length : 0)
 
 // Usage windows for the demo, when the plan gives none: a 5-hour one and a weekly one.
 export const demoLimits = (now: number): NonNullable<MainInfo['limits']> => [

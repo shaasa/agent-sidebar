@@ -274,16 +274,19 @@ export const register: Register = (on, options) => {
           ...(usage.length
             ? [
                 <Box key="usage" flexDirection="column" marginTop={1}>
-                  {usage.map(limit => {
+                  {usage.map((limit, i) => {
                     const bar = contextBar(limit.pct / 100)
                     const color = limitColor(limit.pct, MAIN_COLOR[palette])
                     return (
-                      <Text key={limit.name} wrap="truncate-end">
+                      // A blank line between the bars: stacked, they read as one block.
+                      <Box key={limit.name} marginTop={i ? 1 : 0}>
+                      <Text wrap="truncate-end">
                         <Text bold>{limit.name.padEnd(3)}</Text>
                         <Text backgroundColor={color} color="#1e1e1e">{bar.used}</Text>
                         <Text backgroundColor="#3a3a3a" color="#d0d0d0">{bar.free}</Text>
                         <Text dimColor>{limit.resetsAt ? ` resets ${resetTime(limit.resetsAt, now)}` : ''}</Text>
                       </Text>
+                      </Box>
                     )
                   })}
                 </Box>,

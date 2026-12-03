@@ -54,6 +54,7 @@ Above the main card, one line per usage window of your Claude plan:
 
 ```
 5h  [▓▓▓▓42%   ] resets 15:30
+
 7d  [▓▓▓▓▓▓▓81%] resets Sat 6 Dec, 09:00
 ```
 
