@@ -1,7 +1,7 @@
 {
   "name": "agent-sidebar",
-  "version": "0.11.0",
-  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens and cost",
+  "version": "0.12.0",
+  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files each one wrote, with a preview",
   "author": {
     "name": "shaasa",
     "url": "https://github.com/shaasa"
@@ -88,6 +88,12 @@
       "title": "Advisor",
       "description": "Show the advisor model after the main model, and how many times each agent consulted it.",
       "default": true
+    },
+    "files": {
+      "type": "string",
+      "title": "Files",
+      "description": "Which files each card lists, from those its agent wrote or edited; a press shows one, markdown formatted. all, markdown, off, or extensions such as md, txt, html.",
+      "default": "all"
     }
   }
 }

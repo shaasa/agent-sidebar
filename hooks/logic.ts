@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow, MainInfo, ToolState } from '../types'
+import type { AgentRow, FileEntry, MainInfo, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -238,14 +238,64 @@ export const items = (rows: AgentRow[], open: Record<Group, boolean>): Item[] =>
   }),
 ]
 
-// Each card: a blank line, header, status, the activity line when shown, and closing rule.
+// Each card: a blank line, header, status, the activity line when shown, the files when any, and closing rule.
 // A group header: a blank line and its title.
 export const CARD_ROWS = 4
 export const GROUP_ROWS = 2
 export const heightOf =
-  (activity = true) =>
+  (activity = true, files: (id: string) => number = () => 0) =>
   (item: Item): number =>
-    'row' in item ? CARD_ROWS + (activity && showsActivity(item.row) ? 1 : 0) : GROUP_ROWS
+    'row' in item ? CARD_ROWS + (activity && showsActivity(item.row) ? 1 : 0) + files(item.row.id) : GROUP_ROWS
+
+// The files a card lists, under a "Files (n)" line that folds them: 8 at a time, newest first,
+// with a line that pages through the rest, so a long list never runs off the pane.
+export const FILES_PAGE = 8
+export const filesPage = (count: number, page = 0): { start: number; end: number; pages: number } => {
+  const pages = Math.ceil(count / FILES_PAGE)
+  const start = pages ? (page % pages) * FILES_PAGE : 0
+  return { start, end: Math.min(count, start + FILES_PAGE), pages }
+}
+export const filesHeight = (count: number, open: boolean, page = 0): number => {
+  if (!count) return 0
+  if (!open) return 1
+  const { start, end, pages } = filesPage(count, page)
+  return 1 + end - start + (pages > 1 ? 1 : 0)
+}
+
+// The `files` option: `off`, `all` (the default), `markdown`, or a list of extensions such as `md, txt, html`.
+const MARKDOWN = ['md', 'markdown', 'mdx']
+export const fileFilter = (option: unknown): ((path: string) => boolean) | undefined => {
+  const value = typeof option === 'string' ? option.trim().toLowerCase() : ''
+  if (value === 'off' || value === 'none') return undefined
+  if (!value || value === 'all') return () => true
+  const wanted = value === 'markdown' ? MARKDOWN : value.split(/[\s,]+/).map(ext => ext.replace(/^\*?\./, '')).filter(Boolean)
+  return path => wanted.includes(extensionOf(path))
+}
+const extensionOf = (path: string): string => {
+  const name = path.split('/').pop() ?? ''
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+}
+export const isMarkdown = (path: string): boolean => MARKDOWN.includes(extensionOf(path))
+
+// A file written again moves to the top instead of showing twice; the 50 most recent are kept.
+export const MAX_FILES = 50
+export const recordFile = (list: FileEntry[] | undefined, path: string, at: number): FileEntry[] =>
+  [{ path, at }, ...(list ?? []).filter(file => file.path !== path)].slice(0, MAX_FILES)
+
+// "report.md" and, dim beside it, its folder with the home folder as ~.
+export const fileLabel = (path: string): { name: string; dir: string } => {
+  const cut = path.lastIndexOf('/')
+  const dir = cut > 0 ? path.slice(0, cut).replace(/^\/(Users|home)\/[^/]+/, '~') : ''
+  return { name: path.slice(cut + 1), dir }
+}
+
+// What a Markdown or Code element accepts: newlines and tabs the only control characters, 100000 characters in all.
+export const PREVIEW_CHARS = 90_000
+export const drawable = (text: string): string => {
+  const clean = text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+  return clean.length <= PREVIEW_CHARS ? clean : `${clean.slice(0, PREVIEW_CHARS)}\n\n… cut here: the file is longer than the preview shows.`
+}
 
 // How many entries from `skip` fit under the pinned count line: at least one.
 export const fitting = (heights: number[], skip: number, bodyRows: number): number => {
@@ -306,6 +356,12 @@ export const demoTools = (now: number): Record<string, ToolState> => ({
   'demo:5': { calls: 9, running: [] },
   'demo:6': { calls: 30, running: [] },
   'demo:7': { calls: 6, running: [] },
+})
+
+// Files for the demo's agents: the mod's own, so a press shows a real preview.
+export const demoFiles = (root: string, now: number): Record<string, FileEntry[]> => ({
+  'demo:1': [{ path: `${root}/README.md`, at: now - 60_000 }, { path: `${root}/hooks/logic.ts`, at: now - 120_000 }],
+  'demo:6': [{ path: `${root}/tests/logic.test.ts`, at: now - 3 * 60_000 }],
 })
 
 // Advisor calls for the demo's agents.

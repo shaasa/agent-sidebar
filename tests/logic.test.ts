@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, fileFilter, fileLabel, filesHeight, filesPage, FILES_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -243,4 +243,50 @@ test('the advisor shows after the model, and its calls once there is one', () =>
   expect(withAdvisor('', 'fable')).toBe('+ fable')
   expect(advisorCalls(3)).toBe('advisor ×3')
   expect(advisorCalls(0)).toBe('')
+})
+
+test('a card grows by its files: the fold line, and one line each when open', () => {
+  const [row] = demoRows(0)
+  expect(filesHeight(0, true)).toBe(0)
+  expect(filesHeight(3, false)).toBe(1)
+  expect(filesHeight(3, true)).toBe(4)
+  // A long list shows a page at a time, with the line that turns it.
+  expect(filesHeight(20, true)).toBe(1 + FILES_PAGE + 1)
+  expect(filesHeight(20, true, 2)).toBe(1 + 4 + 1)
+  expect(filesPage(20, 2)).toEqual({ start: 16, end: 20, pages: 3 })
+  expect(filesPage(20, 3).start).toBe(0)
+  expect(heightOf(true, id => (id === row!.id ? 4 : 0))({ row: row! })).toBe(9)
+})
+
+test('the files option picks which files the cards list', () => {
+  expect(fileFilter('off')).toBeUndefined()
+  expect(fileFilter(undefined)?.('/a/b.ts')).toBe(true)
+  expect(fileFilter('all')?.('/a/Makefile')).toBe(true)
+  const md = fileFilter('markdown')!
+  expect([md('/a/b.md'), md('/a/b.MDX'), md('/a/b.ts'), md('/a/md')]).toEqual([true, true, false, false])
+  const some = fileFilter(' md, .txt *.html ')!
+  expect([some('/x.md'), some('/x.txt'), some('/x.html'), some('/x.ts')]).toEqual([true, true, true, false])
+})
+
+test('a file written again moves to the top, once, and the list is capped', () => {
+  let list = recordFile(undefined, '/a.md', 1)
+  list = recordFile(list, '/b.md', 2)
+  list = recordFile(list, '/a.md', 3)
+  expect(list).toEqual([{ path: '/a.md', at: 3 }, { path: '/b.md', at: 2 }])
+  for (let i = 0; i < MAX_FILES + 5; i++) list = recordFile(list, `/f${i}`, i)
+  expect(list.length).toBe(MAX_FILES)
+})
+
+test('a file shows by name, its folder with the home as ~', () => {
+  expect(fileLabel('/Users/bea/notes/plan.md')).toEqual({ name: 'plan.md', dir: '~/notes' })
+  expect(fileLabel('/tmp/x.md')).toEqual({ name: 'x.md', dir: '/tmp' })
+  expect(isMarkdown('/a/README.md')).toBe(true)
+  expect(isMarkdown('/a/x.ts')).toBe(false)
+})
+
+test('the preview text keeps newlines and tabs only, and is cut when too long', () => {
+  expect(drawable('a\r\nb\tc\u001b[31md\u0000')).toBe('a\nb\tc[31md')
+  const long = drawable('x'.repeat(PREVIEW_CHARS + 10))
+  expect(long.startsWith('x'.repeat(PREVIEW_CHARS))).toBe(true)
+  expect(long.endsWith('the preview shows.')).toBe(true)
 })
