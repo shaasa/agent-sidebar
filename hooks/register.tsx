@@ -88,6 +88,8 @@ export const register: Register = (on, options) => {
     limits: options.limits !== false,
     advisor: options.advisor !== false,
   }
+  // Whether the preview pane has had the whole window since it opened.
+  let previewWasFull = false
   // Which files the cards list: undefined when the option turns them off.
   const keepFile = fileFilter(options.files)
 
@@ -403,6 +405,8 @@ export const register: Register = (on, options) => {
       const text = await $.fs.read(path).catch(() => undefined)
       if (typeof text !== 'string') return void (await $.ui.toast(`Cannot open ${fileLabel(path).name}: it is gone or too large.`))
       await update($, preview, () => ({ path, text: drawable(text) }))
+      // A preview still open (left with Esc, now a tab) would only be retitled, never shown whole again: closed first.
+      if ((await $.ui.panes()).some(pane => pane.id === PREVIEW)) await $.ui.close({ id: PREVIEW })
       await $.ui.open({ id: PREVIEW, title: fileLabel(path).name, placement: 'full', focus: true, closeOnEscape: true })
     }
 
@@ -516,6 +520,13 @@ export const register: Register = (on, options) => {
   // The file pressed on a card: markdown drawn as a reply draws it, any other file as highlighted code.
   on('ui.render', { component: 'Pane', requestId: PREVIEW }, async ($, e) => {
     const { Box, Button, Code, Markdown, Text } = $.ui.resolve(e)
+    // Esc leaves the whole window and the terminal docks the preview as a tab beside the agents:
+    // once it has been shown whole, a dock seat means it was left, so it closes.
+    if (e.props.placement === 'full') previewWasFull = true
+    else if (e.props.placement === 'dock' && previewWasFull) {
+      previewWasFull = false
+      $.clock.after(0, () => void $.ui.close({ id: PREVIEW }).catch(() => undefined))
+    }
     const shown = await read($, preview)
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     if (!shown.path) return <Text dimColor>No file chosen: press one on a card in the agents pane.</Text>

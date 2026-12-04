@@ -12,6 +12,7 @@ test('a written file goes on its card, folds open, and a press previews it forma
   on('tool.call', () => ({ result: {} }))
   on('clock.now', () => ({ value: 1000 }))
   on('fs.read', () => ({ value: '# Plan\r\n\r\nSome text' }))
+  on('ui.panes', () => ({ value: [] }))
   let opened: unknown
   on('ui.open', (_, e) => {
     opened = e
@@ -59,4 +60,40 @@ test('a long list shows a page at a time and the last files stay reachable', asy
   expect(await ui.find({ type: 'Text', text: /^f0\.md$/ })).toBeDefined()
   expect((await ui.find({ type: 'Text', text: /of 30/ }))?.text).toContain('25–30 of 30')
   await ui.unmount()
+})
+
+test('a preview left with Esc closes, and a press shows the file whole again', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.after', () => ({ value: undefined }))
+  on('fs.read', () => ({ value: '# Plan' }))
+  const closed: unknown[] = []
+  on('ui.close', (_, e) => {
+    closed.push(e)
+    return { value: undefined }
+  })
+  let open = false
+  on('ui.open', () => {
+    open = true
+    return { value: { isPlaced: true } }
+  })
+  on('ui.panes', () => ({ value: open ? [{ id: 'preview', title: 'plan.md', isShown: true, isFocused: true, isPlaced: true }] : [] }))
+  await $.tool.call({ tool: 'Write', file_path: '/w/plan.md', content: '# Plan' })
+
+  const agents = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await agents.press({ key: 'files:main' })
+  await agents.press({ key: 'file:main:0' })
+  expect(closed.length).toBe(0)
+
+  const full = await $.ui.mount({ ...PANE, requestId: 'preview', props: { ...PANE.props, placement: 'full' }, surface: 'terminal' })
+  await full.unmount()
+  const docked = await $.ui.mount({ ...PANE, requestId: 'preview', props: { ...PANE.props, placement: 'dock' }, surface: 'terminal' })
+  await docked.unmount()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  expect(closed.length).toBe(1)
+
+  // Pressed again while still listed: closed first, then opened whole.
+  await agents.press({ key: 'file:main:0' })
+  expect(closed.length).toBe(2)
+  await agents.unmount()
 })
