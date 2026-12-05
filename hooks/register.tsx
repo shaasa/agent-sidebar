@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRow, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import type { AgentRow, AnchorEntry, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
+import { INDEX_RULE, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -24,6 +24,9 @@ const filesOpen = atom({ plugin: 'agent-sidebar', key: 'filesOpen' } as const, {
 const links = atom({ plugin: 'agent-sidebar', key: 'links' } as const, {} as Record<string, LinkEntry[]>)
 // Fold and page of each card's lists, by card id for its files and `links:<id>` for its links.
 const pageOf = atom({ plugin: 'agent-sidebar', key: 'filesPage' } as const, {} as Record<string, number>)
+const index = atom({ plugin: 'agent-sidebar', key: 'index' } as const, [] as AnchorEntry[])
+// Whether the pane was opened as this session started: a reload runs session.start again, and must not reopen a pane closed since.
+const autoOpened = atom({ plugin: 'agent-sidebar', key: 'autoOpened' } as const, false)
 const preview = atom({ plugin: 'agent-sidebar', key: 'preview' } as const, { path: '', text: '' } as Preview)
 
 const GROUP_TITLE: Record<Group, string> = { idle: 'Inactive', closed: 'Finished' }
@@ -67,15 +70,28 @@ async function track(
   })().catch(() => undefined)
 }
 
-// The rows each card's files and links take ('main' for the main card), as the pane draws them.
-async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean): Promise<(id: string) => number> {
+// The anchors a drawn reply carries go in the index. Called after the drawing: a render hook cannot write.
+async function noteAnchors($: EngineInterface, id: string, titles: string[]) {
+  const before = await read($, index)
+  const now = await $.clock.now()
+  if (JSON.stringify(recordAnchors(before, id, titles, now)) !== JSON.stringify(before)) {
+    await update($, index, old => recordAnchors(old, id, titles, now))
+  }
+}
+
+// The rows each card's index, files and links take ('main' for the main card), as the pane draws them.
+async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean, withIndex: boolean): Promise<(id: string) => number> {
   const fileMap = withFiles ? await read($, files) : {}
   const linkMap = withLinks ? await read($, links) : {}
+  const anchors = withIndex ? await read($, index) : []
   const opened = await read($, filesOpen)
   const pages = await read($, pageOf)
   const l = `links:`
+  const x = `index:`
   return id =>
-    listHeight(fileMap[id]?.length ?? 0, !!opened[id], pages[id]) + listHeight(linkMap[id]?.length ?? 0, !!opened[l + id], pages[l + id])
+    (id === 'main' ? listHeight(anchors.length, !!opened[x + id], pages[x + id]) : 0) +
+    listHeight(fileMap[id]?.length ?? 0, !!opened[id], pages[id]) +
+    listHeight(linkMap[id]?.length ?? 0, !!opened[l + id], pages[l + id])
 }
 
 export const register: Register = (on, options) => {
@@ -92,7 +108,10 @@ export const register: Register = (on, options) => {
     limits: options.limits !== false,
     advisor: options.advisor !== false,
     links: options.links !== false,
+    index: options.index !== false,
   }
+  // Open the pane as the session starts, not only when the first agent appears.
+  const openAtStart = options.open_at_start !== false
   // Whether the preview pane has had the whole window since it opened.
   let previewWasFull = false
   // Which files the cards list: undefined when the option turns them off.
@@ -156,8 +175,32 @@ export const register: Register = (on, options) => {
       })().catch(() => undefined)
     })
 
-    return next(e)
+    const started = await next(e)
+    if (openAtStart) {
+      await (async () => {
+        if (await read($, autoOpened)) return
+        await update($, autoOpened, () => true)
+        if (!(await $.ui.panes()).some(pane => pane.id === PANE)) await $.ui.open({ id: PANE, title: TITLE })
+      })().catch(() => undefined)
+    }
+    return started
   })
+
+  if (show.index) {
+    // The main session's model is asked to mark what is worth finding again; a teammate's is not.
+    on('prompt.compose', async ($, e, next) => {
+      const composed = await next(e)
+      if (e.traits.includes('teammate') || e.traits.includes('bare')) return composed
+      return { sections: [...composed.sections, { id: 'agent-sidebar:index', text: INDEX_RULE, scope: 'session' as const }] }
+    })
+    // A reply drawn with anchors: they go in the index under its message id, and the chat draws it without them.
+    on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
+      const titles = e.props.isSummary ? [] : anchorsIn(e.props.text)
+      if (!titles.length) return next(e)
+      $.clock.after(0, () => void noteAnchors($, e.requestId, titles).catch(() => undefined))
+      return next({ ...e, props: { ...e.props, text: stripAnchors(e.props.text) } })
+    })
+  }
 
   // The main session's own turns: no agentId. A subagent's turns carry theirs.
   // Counts the times each loop's model consulted the advisor: the API runs it inside the request,
@@ -262,7 +305,7 @@ export const register: Register = (on, options) => {
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const usage = await usageOf($, show.limits)
-    const fileRows = await fileRowsOf($, !!keepFile, show.links)
+    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index)
     const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(heightOf(show.activity, fileRows))]
     await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
@@ -283,9 +326,10 @@ export const register: Register = (on, options) => {
     const entries = items(list, folded)
     const fileMap = keepFile ? await read($, files) : {}
     const linkMap = show.links ? await read($, links) : {}
+    const anchors = show.index ? await read($, index) : []
     const fileOpen = await read($, filesOpen)
     const filePage = await read($, pageOf)
-    const fileRows = await fileRowsOf($, !!keepFile, show.links)
+    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index)
     const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...entries.map(heightOf(show.activity, fileRows))]
     const bodyRows = e.props.scroll.bodyRows
     const closed = list.filter(row => groupOf(row) === 'closed').length
@@ -321,13 +365,13 @@ export const register: Register = (on, options) => {
       const bar = c.context !== undefined && width >= [...tag].length + CONTEXT_CELLS + 12 ? contextBar(c.context) : undefined
       // A folded list on the card, files or links: its line, 8 entries a page, and the line that turns it.
       const fold = (
-        kind: 'file' | 'link',
+        kind: 'file' | 'link' | 'anchor',
         count: number,
         entry: (i: number) => { name: string; dim: string; label: string; press?: () => Promise<void>; href?: string },
       ) => {
         if (!count) return []
-        const at = kind === 'file' ? c.id : `links:${c.id}`
-        const word = kind === 'file' ? 'files' : 'links'
+        const at = kind === 'file' ? c.id : `${kind === 'link' ? 'links' : 'index'}:${c.id}`
+        const word = kind === 'file' ? 'files' : kind === 'link' ? 'links' : 'index'
         const shown = !!fileOpen[at]
         const page = listPage(count, filePage[at])
         const rows = [
@@ -342,7 +386,7 @@ export const register: Register = (on, options) => {
               }}
             >
               <Text dimColor bold>
-                {shown ? '▾' : '▸'} {kind === 'file' ? 'Files' : 'Links'} ({count})
+                {shown ? '▾' : '▸'} {kind === 'file' ? 'Files' : kind === 'link' ? 'Links' : 'Index'} ({count})
               </Text>
             </Button>
           </Box>,
@@ -421,6 +465,7 @@ export const register: Register = (on, options) => {
               {c.activity}
             </Text>
           ) : null}
+          {fold('anchor', c.id === 'main' ? anchors.length : 0, i => ({ name: `⚓ ${anchors[i]!.title}`, dim: '', label: `Jump to ${anchors[i]!.title}`, press: jump(anchors[i]!.id) }))}
           {fold('file', cardFiles.length, i => {
             const { name, dir } = fileLabel(cardFiles[i]!.path)
             return { name, dim: dir, label: `Preview ${name}`, press: showFile(cardFiles[i]!.path) }
@@ -451,6 +496,12 @@ export const register: Register = (on, options) => {
       // A preview still open (left with Esc, now a tab) would only be retitled, never shown whole again: closed first.
       if ((await $.ui.panes()).some(pane => pane.id === PREVIEW)) await $.ui.close({ id: PREVIEW })
       await $.ui.open({ id: PREVIEW, title: fileLabel(path).name, placement: 'full', focus: true, closeOnEscape: true })
+    }
+
+    // A press on an index entry scrolls the chat to the reply it lies in: allowed because the person pressed.
+    const jump = (id: string) => async () => {
+      const moved = await $.ui.scroll({ to: { requestId: id }, block: 'start' })
+      if (moved.deny) await $.ui.toast(`Cannot jump there: ${moved.deny}`)
     }
 
     const view = (agentId?: string) => async () => {

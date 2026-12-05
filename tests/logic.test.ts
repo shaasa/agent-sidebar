@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAX_ANCHORS, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -311,4 +311,32 @@ test('a link seen again moves to the top and keeps its label', () => {
   expect(list.length).toBe(2)
   expect(linkText(list[0]!)).toEqual({ text: 'A', host: 'a.io' })
   expect(linkText(list[1]!)).toEqual({ text: 'b.io', host: '' })
+})
+
+test('anchors count at the start of a line and outside code, as heading or bold too', () => {
+  const text = ['⚓ Scelta: dove salvare', 'see ⚓ Altro titolo', '### ⚓ Problemi trovati', '**⚓ Decisione finale**', '```', '⚓ In un blocco di codice', '```', '⚓️ Con selettore'].join('\n')
+  expect(anchorsIn(text)).toEqual(['Scelta: dove salvare', 'Problemi trovati', 'Decisione finale', 'Con selettore'])
+})
+
+test('the chat draws a reply without its anchor lines, references and code kept', () => {
+  const text = ['Intro', '⚓ Scelta', '- a', 'see ⚓ Altro', '```', '⚓ codice', '```'].join('\n')
+  expect(stripAnchors(text)).toBe(['Intro', '- a', 'see ⚓ Altro', '```', '⚓ codice', '```'].join('\n'))
+})
+
+test('a reply drawn again replaces its own entries in place; a title of another reply is not repeated', () => {
+  const first = recordAnchors(undefined, 'm1', ['A', 'B'], 1)
+  expect(first.map(entry => entry.title)).toEqual(['B', 'A'])
+  const two = recordAnchors(first, 'm2', ['A', 'C'], 2)
+  expect(two.map(entry => [entry.id, entry.title])).toEqual([['m2', 'C'], ['m1', 'B'], ['m1', 'A']])
+  // m1 streamed on: a half-written title becomes whole, its time and place kept.
+  const grown = recordAnchors(two, 'm1', ['A', 'Bee'], 3)
+  expect(grown.map(entry => [entry.id, entry.title, entry.at])).toEqual([['m2', 'C', 2], ['m1', 'Bee', 3], ['m1', 'A', 1]])
+  expect(recordAnchors(grown, 'm1', ['A', 'Bee'], 4)).toEqual(grown)
+})
+
+test('the index keeps growing past its cap, dropping the oldest', () => {
+  let list = recordAnchors(undefined, 'm0', ['t0'], 0)
+  for (let i = 1; i <= MAX_ANCHORS; i++) list = recordAnchors(list, `m${i}`, [`t${i}`], i)
+  expect(list.length).toBe(MAX_ANCHORS)
+  expect(list[0]?.title).toBe(`t${MAX_ANCHORS}`)
 })

@@ -35,6 +35,10 @@ export type FileEntry = { path: string; at: number }
 // A web link a loop's reply gave: its address, the label the markdown gave it, when it last appeared.
 export type LinkEntry = { url: string; label?: string; at: number }
 
+// An entry of the chat's index: the `⚓` title a reply of the main session gave, the id of the
+// transcript message it lies in (what a press scrolls to), when it was first seen.
+export type AnchorEntry = { id: string; title: string; at: number }
+
 // The file shown in the preview pane, its text already made drawable.
 export type Preview = { path: string; text: string }
 
@@ -42,6 +46,6 @@ export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; preview: Preview }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; index: AnchorEntry[]; autoOpened: boolean; preview: Preview }
   }
 }

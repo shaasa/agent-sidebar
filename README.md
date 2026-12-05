@@ -94,6 +94,20 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - A markdown link shows its label, with the site dim beside it; a bare URL shows without `https://`.
 - Newest first, 8 at a time, a link given again moves to the top. Turn it off with the `links` option.
 
+### An index of the chat
+- Claude marks with **`⚓ Title`** the parts of its replies worth finding again: a **choice** with options, a list of **problems**, a **decision**, a final report.
+- The main card lists them under a **`▸ Index (4)`** line, folded by default, newest first, 8 at a time.
+- **Click an entry** and the chat scrolls to the reply it lies in. This needs the fullscreen layout.
+- The `⚓` lines are **hidden in the chat**: you see them only in the index.
+- Ask again for something already answered and Claude points to it with **`⚓ Title`** inside a sentence instead of writing it again: less to read, fewer tokens. Find it in the index.
+- How: the mod adds a short rule to Claude's system prompt, and reads the `⚓` lines of the main session's replies as they are drawn. Turn it off with the `index` option.
+
+### Open at start
+- The pane opens as **every session starts**, not only when the first agent appears. Turn it off with the `open_at_start` option.
+- A pane opened unasked waits for a wide enough terminal: about 144 columns.
+- In the fullscreen layout it sits beside the chat. On the main screen (`CLAUDE_CODE_NO_FLICKER=0`, tmux) it opens above the prompt instead.
+- Closed by hand, it stays closed until the next session, even when the mod updates.
+
 ### System notifications
 - A notification when an agent **finishes or fails**, so you can look away while agents work.
 - Stopped agents send none, and each agent sends one at most.
@@ -162,6 +176,8 @@ Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
 | `tools` | The tool in use and the tool calls so far | `true`, `false` | `true` |
 | `limits` | The plan usage bars above the main card | `true`, `false` | `true` |
 | `links` | The web links each agent's replies gave | `true`, `false` | `true` |
+| `index` | The chat index on the main card, and the rule that asks Claude for `⚓` anchors | `true`, `false` | `true` |
+| `open_at_start` | Open the pane as every session starts | `true`, `false` | `true` |
 | `files` | Which files each card lists, from those its agent wrote or edited | `all`, `markdown`, `off`, or extensions like `md, txt, html` | `all` |
 
 ### Palette
@@ -206,16 +222,19 @@ claude plugin update agent-sidebar@agent-sidebar
 ### What each hook does
 | Hook | What it does |
 | --- | --- |
-| `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
+| `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears (and as the session starts, with `open_at_start`), and sends a notification when an agent finishes or fails. |
 | `turn.step` | Counts the advisor calls in each step's result, and notes the web links in its reply text, for the cards. It changes nothing in the step. |
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. After a `Write`, `Edit` or `NotebookEdit` that worked it notes the file's path, for the card's file list. It changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
 | `ui.render` on `Pane` | Draws the pane, and the preview of the file you clicked. |
+| `prompt.compose` | With `index` on: adds a short section to the main session's system prompt asking Claude to mark parts of its replies with `⚓ Title`, and to point back to them instead of repeating. Nothing else in the prompt changes. |
+| `ui.render` on `AssistantMessage` | With `index` on: reads the `⚓` lines of each drawn reply, for the index, and draws the reply without them. The stored reply, which Claude reads, is unchanged. |
 | `ui.render` on `AgentRow` | Hides the rows of Claude Code's own agent list under the prompt. The agents themselves are untouched. |
 
 ### What it sends, and where (egress)
-- **Nothing leaves your computer.** No web requests, no other plugin called, no files written. The only files it reads are the ones you click to preview.
+- **Nothing leaves your computer** of its own. No web requests, no other plugin called, no files written. The only files it reads are the ones you click to preview.
+- **The index rule** (option `index`) is a few lines of fixed text added to Claude's system prompt, so it goes to the model with every request of the main session, like the rest of Claude Code's prompt. It holds nothing of yours.
 - **Notifications** are the only way out of Claude Code, and only to your own desktop: `$.ui.notify` hands the text to the notification channel set in Claude Code (iTerm2, kitty, Ghostty or the terminal bell). The text is the agent's name, description, status and elapsed time. It is sent only when an agent finishes or fails, and never with the `notifications` option off.
 
 Every call the mod makes, and what it does:
@@ -236,6 +255,8 @@ Every call the mod makes, and what it does:
 | `$.ui.toast` | Shows a short message inside Claude Code when that switch, or a preview, fails. | No |
 | `$.fs.read` | Reads the file you clicked, to preview it. | No |
 | `$.ui.close` | Closes the preview. | No |
+| `$.ui.scroll` | Scrolls the chat to the reply of the index entry you clicked. | No |
+| `$.clock.after` | Notes a reply's `⚓` lines right after it is drawn. | No |
 
 ## Develop
 

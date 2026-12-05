@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const PANE = {
   plugin: 'agent-sidebar',
@@ -107,5 +107,48 @@ test('the links of a card fold open as clickable links', async ($, on) => {
   expect((await ui.find({ type: 'Text', text: /Links \(1\)/ }))?.text).toContain('Links (1)')
   await ui.press({ key: 'links:main' })
   expect((await ui.find({ type: 'Link' }))?.props).toMatchObject({ href: 'https://github.com/a/b' })
+  await ui.unmount()
+})
+
+test('the index folds open on the main card, one pressable entry per anchor', async ($, on) => {
+  // The jump itself ($.ui.scroll to a transcript row) has no stand-in in tests: checked on screen.
+  on('state.get', ($, e, next) =>
+    e.key === 'index' ? { value: { value: [{ id: 'msg-1', title: 'Scelta: dove salvare', at: 1 }], version: 1 } } : next(e),
+  )
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Index \(1\)/ }))?.text).toContain('Index (1)')
+  await ui.press({ key: 'index:main' })
+  expect((await ui.find({ type: 'Text', text: /Scelta: dove salvare/ }))?.text).toBe('⚓ Scelta: dove salvare')
+  await ui.unmount()
+})
+
+test('the main model is asked for anchors', async ($, on) => {
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'hi', scope: 'shared' }] }))
+  const composed = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] })
+  expect(composed.sections.map(section => section.id)).toEqual(['intro', 'agent-sidebar:index'])
+})
+
+test('a reply with anchors is drawn without them, and they land in the index', async ($, on) => {
+  const clock = mock.clock(on, { now: 1000 })
+  // Beneath the mod, where Claude Code draws the reply: what text reaches it.
+  let drawn = ''
+  on('ui.render', { component: 'AssistantMessage' }, (_, e, next) => {
+    if (e.component === 'AssistantMessage') drawn = e.props.text
+    return next(e)
+  })
+  const reply = await $.ui.mount({
+    plugin: 'agent-sidebar',
+    component: 'AssistantMessage',
+    requestId: 'msg-7',
+    props: { text: 'Intro\n⚓ Problemi trovati\n- uno', isFirstOfReply: true },
+    surface: 'terminal',
+  })
+  expect(drawn).toBe('Intro\n- uno')
+  await reply.unmount()
+  // The index is written right after the drawing.
+  await clock.advance(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'index:main' })
+  expect((await ui.find({ type: 'Text', text: /Problemi trovati/ }))?.text).toBe('⚓ Problemi trovati')
   await ui.unmount()
 })

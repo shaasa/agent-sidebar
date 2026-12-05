@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow, FileEntry, LinkEntry, MainInfo, ToolState } from '../types'
+import type { AgentRow, AnchorEntry, FileEntry, LinkEntry, MainInfo, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -315,6 +315,48 @@ export const recordLinks = (list: LinkEntry[] | undefined, found: { url: string;
   }
   return next.slice(0, MAX_FILES)
 }
+
+// The chat's index: a line `⚓ Title` (also as a heading or in bold) marks a part of a reply worth finding again.
+// Only at the start of a line and outside fenced code, so "see ⚓ Title" and a reply quoting the marker add nothing.
+const ANCHOR = /^\s{0,3}(?:#{1,6}\s+)?(?:\*\*)?\u2693\uFE0F?\s+(.+?)(?:\*\*)?\s*$/
+export const anchorsIn = (text: string): string[] => anchorLines(text).titles
+
+// The reply without its anchor lines, as the chat draws it: the index shows them, the chat does not.
+export const stripAnchors = (text: string): string => anchorLines(text).text
+
+const anchorLines = (text: string): { titles: string[]; text: string } => {
+  const titles: string[] = []
+  const kept: string[] = []
+  let fenced = false
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    const title = fenced ? undefined : ANCHOR.exec(line)?.[1]?.trim()
+    if (title) titles.push(title)
+    else kept.push(line)
+  }
+  return { titles, text: kept.join('\n') }
+}
+
+// A reply's entries follow its latest drawing (a streamed line may be drawn half written), in the place
+// they had; a title another reply already gave keeps that one. Newest first, 200 kept.
+export const MAX_ANCHORS = 200
+export const recordAnchors = (list: AnchorEntry[] | undefined, id: string, titles: string[], at: number): AnchorEntry[] => {
+  const old = list ?? []
+  const where = Math.max(0, old.findIndex(entry => entry.id === id))
+  const rest = old.filter(entry => entry.id !== id)
+  const mine = [...new Set(titles)]
+    .filter(title => !rest.some(entry => entry.title === title))
+    .map(title => ({ id, title, at: old.find(entry => entry.id === id && entry.title === title)?.at ?? at }))
+    .reverse()
+  return [...rest.slice(0, where), ...mine, ...rest.slice(where)].slice(0, MAX_ANCHORS)
+}
+
+// What the main session's model is told, so its replies carry the anchors the index lists.
+export const INDEX_RULE = [
+  '# Chat index',
+  'The person follows this chat through an index in a side pane. In replies to the person, put a line `⚓ <short title>` on its own line right before each part worth finding again later: a choice with options, a list of problems or findings, a decision, a final report. The title is 3 to 6 words in the language of the reply, and unique in this conversation. At most 3 per reply, none in short replies.',
+  'When the person asks again for something an earlier reply already covered, do not write it again: point to it inside a sentence (never on a line of its own) with `⚓ <its exact title>`, and add only what changed. The `⚓` lines are hidden from the chat and listed in the index.',
+].join('\n')
 
 // "github.com/shaasa/agent-sidebar" for a link with no label: the URL without its scheme.
 export const linkText = (link: LinkEntry): { text: string; host: string } => {
