@@ -88,6 +88,12 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - Choose which files show with the `files` option: all of them, only markdown, some extensions, or none.
 - Files written from the shell (`cat > x.md`, scripts) are not listed: only the `Write`, `Edit` and `NotebookEdit` tools.
 
+### Links each agent gave
+- Under the files, a **`▸ Links (5)`** line lists the **web links** in the agent's replies, folded by default.
+- Each one is **clickable** and opens in the browser: no more scrolling a long chat to find an old one.
+- A markdown link shows its label, with the site dim beside it; a bare URL shows without `https://`.
+- Newest first, 8 at a time, a link given again moves to the top. Turn it off with the `links` option.
+
 ### System notifications
 - A notification when an agent **finishes or fails**, so you can look away while agents work.
 - Stopped agents send none, and each agent sends one at most.
@@ -155,6 +161,7 @@ Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
 | `context` | The context bar | `true`, `false` | `true` |
 | `tools` | The tool in use and the tool calls so far | `true`, `false` | `true` |
 | `limits` | The plan usage bars above the main card | `true`, `false` | `true` |
+| `links` | The web links each agent's replies gave | `true`, `false` | `true` |
 | `files` | Which files each card lists, from those its agent wrote or edited | `all`, `markdown`, `off`, or extensions like `md, txt, html` | `all` |
 
 ### Palette
@@ -200,7 +207,7 @@ claude plugin update agent-sidebar@agent-sidebar
 | Hook | What it does |
 | --- | --- |
 | `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears, and sends a notification when an agent finishes or fails. |
-| `turn.step` | Counts the advisor calls in each step's result, for the cards. It changes nothing in the step. |
+| `turn.step` | Counts the advisor calls in each step's result, and notes the web links in its reply text, for the cards. It changes nothing in the step. |
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. After a `Write`, `Edit` or `NotebookEdit` that worked it notes the file's path, for the card's file list. It changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |

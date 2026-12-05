@@ -32,6 +32,9 @@ export type MainInfo = { advisor?: string; context?: number; cacheUntil?: number
 // A file an agent wrote or edited: its absolute path and when it last changed.
 export type FileEntry = { path: string; at: number }
 
+// A web link a loop's reply gave: its address, the label the markdown gave it, when it last appeared.
+export type LinkEntry = { url: string; label?: string; at: number }
+
 // The file shown in the preview pane, its text already made drawable.
 export type Preview = { path: string; text: string }
 
@@ -39,6 +42,6 @@ export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; preview: Preview }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; preview: Preview }
   }
 }

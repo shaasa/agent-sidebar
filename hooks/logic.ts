@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow, FileEntry, MainInfo, ToolState } from '../types'
+import type { AgentRow, FileEntry, LinkEntry, MainInfo, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -249,16 +249,16 @@ export const heightOf =
 
 // The files a card lists, under a "Files (n)" line that folds them: 8 at a time, newest first,
 // with a line that pages through the rest, so a long list never runs off the pane.
-export const FILES_PAGE = 8
-export const filesPage = (count: number, page = 0): { start: number; end: number; pages: number } => {
-  const pages = Math.ceil(count / FILES_PAGE)
-  const start = pages ? (page % pages) * FILES_PAGE : 0
-  return { start, end: Math.min(count, start + FILES_PAGE), pages }
+export const LIST_PAGE = 8
+export const listPage = (count: number, page = 0): { start: number; end: number; pages: number } => {
+  const pages = Math.ceil(count / LIST_PAGE)
+  const start = pages ? (page % pages) * LIST_PAGE : 0
+  return { start, end: Math.min(count, start + LIST_PAGE), pages }
 }
-export const filesHeight = (count: number, open: boolean, page = 0): number => {
+export const listHeight = (count: number, open: boolean, page = 0): number => {
   if (!count) return 0
   if (!open) return 1
-  const { start, end, pages } = filesPage(count, page)
+  const { start, end, pages } = listPage(count, page)
   return 1 + end - start + (pages > 1 ? 1 : 0)
 }
 
@@ -288,6 +288,38 @@ export const fileLabel = (path: string): { name: string; dir: string } => {
   const cut = path.lastIndexOf('/')
   const dir = cut > 0 ? path.slice(0, cut).replace(/^\/(Users|home)\/[^/]+/, '~') : ''
   return { name: path.slice(cut + 1), dir }
+}
+
+// The web links in a reply: `[label](url)` with its label, bare URLs as they are, trailing punctuation left out.
+export const linksIn = (text: string): { url: string; label?: string }[] => {
+  const found: { url: string; label?: string }[] = []
+  const rest = text.replace(/\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, label: string, url: string) => {
+    found.push({ url, label: label.trim() && label.trim() !== url ? label.trim() : undefined })
+    return ' '
+  })
+  for (const [raw] of rest.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
+    let url = raw.replace(/[.,;:!?*_~]+$/, '')
+    // A closing bracket belongs to the URL only when the URL opened one.
+    while (/[)\]]$/.test(url) && (url.match(/[(\[]/g)?.length ?? 0) < (url.match(/[)\]]/g)?.length ?? 0)) url = url.slice(0, -1)
+    found.push({ url })
+  }
+  return found
+}
+
+// A link seen again moves to the top, keeping the label it had if the new one has none; 50 kept.
+export const recordLinks = (list: LinkEntry[] | undefined, found: { url: string; label?: string }[], at: number): LinkEntry[] => {
+  let next = list ?? []
+  for (const link of found) {
+    const old = next.find(entry => entry.url === link.url)
+    next = [{ url: link.url, label: link.label ?? old?.label, at }, ...next.filter(entry => entry.url !== link.url)]
+  }
+  return next.slice(0, MAX_FILES)
+}
+
+// "github.com/shaasa/agent-sidebar" for a link with no label: the URL without its scheme.
+export const linkText = (link: LinkEntry): { text: string; host: string } => {
+  const bare = link.url.replace(/^https?:\/\//, '')
+  return { text: link.label ?? bare, host: link.label ? bare.split('/')[0]! : '' }
 }
 
 // What a Markdown or Code element accepts: newlines and tabs the only control characters, 100000 characters in all.
@@ -362,6 +394,14 @@ export const demoTools = (now: number): Record<string, ToolState> => ({
 export const demoFiles = (root: string, now: number): Record<string, FileEntry[]> => ({
   'demo:1': [{ path: `${root}/README.md`, at: now - 60_000 }, { path: `${root}/hooks/logic.ts`, at: now - 120_000 }],
   'demo:6': [{ path: `${root}/tests/logic.test.ts`, at: now - 3 * 60_000 }],
+})
+
+// Links for the demo's agents.
+export const demoLinks = (now: number): Record<string, LinkEntry[]> => ({
+  'demo:1': [
+    { url: 'https://github.com/shaasa/agent-sidebar', label: 'agent-sidebar on GitHub', at: now - 30_000 },
+    { url: 'https://mods.aidojo.si/mods/shaasa--agent-sidebar--agent-sidebar/', at: now - 90_000 },
+  ],
 })
 
 // Advisor calls for the demo's agents.

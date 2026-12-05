@@ -97,3 +97,15 @@ test('a preview left with Esc closes, and a press shows the file whole again', a
   expect(closed.length).toBe(2)
   await agents.unmount()
 })
+
+test('the links of a card fold open as clickable links', async ($, on) => {
+  // What earlier replies left: one link on the main card.
+  on('state.get', ($, e, next) =>
+    e.key === 'links' ? { value: { value: { main: [{ url: 'https://github.com/a/b', label: 'the repo', at: 1 }] }, version: 1 } } : next(e),
+  )
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Links \(1\)/ }))?.text).toContain('Links (1)')
+  await ui.press({ key: 'links:main' })
+  expect((await ui.find({ type: 'Link' }))?.props).toMatchObject({ href: 'https://github.com/a/b' })
+  await ui.unmount()
+})

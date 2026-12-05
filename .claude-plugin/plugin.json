@@ -1,7 +1,7 @@
 {
   "name": "agent-sidebar",
-  "version": "0.12.1",
-  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files each one wrote, with a preview",
+  "version": "0.13.0",
+  "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files and web links each one gave, with a file preview",
   "author": {
     "name": "shaasa",
     "url": "https://github.com/shaasa"
@@ -94,6 +94,12 @@
       "title": "Files",
       "description": "Which files each card lists, from those its agent wrote or edited; a press shows one, markdown formatted. all, markdown, off, or extensions such as md, txt, html.",
       "default": "all"
+    },
+    "links": {
+      "type": "boolean",
+      "title": "Links",
+      "description": "List on each card the web links its agent's replies gave, clickable, so an old one is found without scrolling the chat.",
+      "default": true
     }
   }
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, fileFilter, fileLabel, filesHeight, filesPage, FILES_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -247,14 +247,14 @@ test('the advisor shows after the model, and its calls once there is one', () =>
 
 test('a card grows by its files: the fold line, and one line each when open', () => {
   const [row] = demoRows(0)
-  expect(filesHeight(0, true)).toBe(0)
-  expect(filesHeight(3, false)).toBe(1)
-  expect(filesHeight(3, true)).toBe(4)
+  expect(listHeight(0, true)).toBe(0)
+  expect(listHeight(3, false)).toBe(1)
+  expect(listHeight(3, true)).toBe(4)
   // A long list shows a page at a time, with the line that turns it.
-  expect(filesHeight(20, true)).toBe(1 + FILES_PAGE + 1)
-  expect(filesHeight(20, true, 2)).toBe(1 + 4 + 1)
-  expect(filesPage(20, 2)).toEqual({ start: 16, end: 20, pages: 3 })
-  expect(filesPage(20, 3).start).toBe(0)
+  expect(listHeight(20, true)).toBe(1 + LIST_PAGE + 1)
+  expect(listHeight(20, true, 2)).toBe(1 + 4 + 1)
+  expect(listPage(20, 2)).toEqual({ start: 16, end: 20, pages: 3 })
+  expect(listPage(20, 3).start).toBe(0)
   expect(heightOf(true, id => (id === row!.id ? 4 : 0))({ row: row! })).toBe(9)
 })
 
@@ -289,4 +289,26 @@ test('the preview text keeps newlines and tabs only, and is cut when too long', 
   const long = drawable('x'.repeat(PREVIEW_CHARS + 10))
   expect(long.startsWith('x'.repeat(PREVIEW_CHARS))).toBe(true)
   expect(long.endsWith('the preview shows.')).toBe(true)
+})
+
+test('the links of a reply: markdown ones with their label, bare ones without the trailing punctuation', () => {
+  const text = 'See [the PR](https://github.com/a/b/pull/1), then https://example.com/x. Also (https://en.wikipedia.org/wiki/Foo_(bar)) and http://x.io/a?b=1!'
+  expect(linksIn(text)).toEqual([
+    { url: 'https://github.com/a/b/pull/1', label: 'the PR' },
+    { url: 'https://example.com/x' },
+    { url: 'https://en.wikipedia.org/wiki/Foo_(bar)' },
+    { url: 'http://x.io/a?b=1' },
+  ])
+  expect(linksIn('[https://a.io](https://a.io)')).toEqual([{ url: 'https://a.io', label: undefined }])
+  expect(linksIn('no links, file:///tmp/x')).toEqual([])
+})
+
+test('a link seen again moves to the top and keeps its label', () => {
+  let list = recordLinks(undefined, [{ url: 'https://a.io', label: 'A' }, { url: 'https://b.io' }], 1)
+  expect(list.map(link => link.url)).toEqual(['https://b.io', 'https://a.io'])
+  list = recordLinks(list, [{ url: 'https://a.io' }], 2)
+  expect(list[0]).toEqual({ url: 'https://a.io', label: 'A', at: 2 })
+  expect(list.length).toBe(2)
+  expect(linkText(list[0]!)).toEqual({ text: 'A', host: 'a.io' })
+  expect(linkText(list[1]!)).toEqual({ text: 'b.io', host: '' })
 })

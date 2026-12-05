@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { AgentRow, FileEntry, MainInfo, Preview, ToolState } from '../types'
-import { CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, drawable, fileFilter, fileLabel, filesHeight, filesPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import type { AgentRow, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
+import { CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -21,6 +21,8 @@ const open = atom({ plugin: 'agent-sidebar', key: 'open' } as const, { idle: fal
 const main = atom({ plugin: 'agent-sidebar', key: 'main' } as const, { status: 'idle', startedAt: 0 })
 const files = atom({ plugin: 'agent-sidebar', key: 'files' } as const, {} as Record<string, FileEntry[]>)
 const filesOpen = atom({ plugin: 'agent-sidebar', key: 'filesOpen' } as const, {} as Record<string, boolean>)
+const links = atom({ plugin: 'agent-sidebar', key: 'links' } as const, {} as Record<string, LinkEntry[]>)
+// Fold and page of each card's lists, by card id for its files and `links:<id>` for its links.
 const pageOf = atom({ plugin: 'agent-sidebar', key: 'filesPage' } as const, {} as Record<string, number>)
 const preview = atom({ plugin: 'agent-sidebar', key: 'preview' } as const, { path: '', text: '' } as Preview)
 
@@ -65,13 +67,15 @@ async function track(
   })().catch(() => undefined)
 }
 
-// The rows each card's files take ('main' for the main card), as the pane draws them.
-async function fileRowsOf($: EngineInterface, enabled: boolean): Promise<(id: string) => number> {
-  if (!enabled) return () => 0
-  const map = await read($, files)
+// The rows each card's files and links take ('main' for the main card), as the pane draws them.
+async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean): Promise<(id: string) => number> {
+  const fileMap = withFiles ? await read($, files) : {}
+  const linkMap = withLinks ? await read($, links) : {}
   const opened = await read($, filesOpen)
   const pages = await read($, pageOf)
-  return id => filesHeight(map[id]?.length ?? 0, !!opened[id], pages[id])
+  const l = `links:`
+  return id =>
+    listHeight(fileMap[id]?.length ?? 0, !!opened[id], pages[id]) + listHeight(linkMap[id]?.length ?? 0, !!opened[l + id], pages[l + id])
 }
 
 export const register: Register = (on, options) => {
@@ -87,6 +91,7 @@ export const register: Register = (on, options) => {
     tools: options.tools !== false,
     limits: options.limits !== false,
     advisor: options.advisor !== false,
+    links: options.links !== false,
   }
   // Whether the preview pane has had the whole window since it opened.
   let previewWasFull = false
@@ -159,11 +164,17 @@ export const register: Register = (on, options) => {
   // so it shows only in the step's result. Read only: the step goes on unchanged.
   on('turn.step', async function* ($, e, next) {
     const result = yield* next(e)
-    if (!result || !show.advisor) return result
-    const calls = (result.serverToolUses ?? []).filter(use => use.name === 'advisor').length
-    if (calls) {
-      const key = e.agentId ?? 'main'
-      await update($, advisor, old => ({ ...old, [key]: (old[key] ?? 0) + calls })).catch(() => undefined)
+    if (!result) return result
+    const key = e.agentId ?? 'main'
+    const calls = show.advisor ? (result.serverToolUses ?? []).filter(use => use.name === 'advisor').length : 0
+    if (calls) await update($, advisor, old => ({ ...old, [key]: (old[key] ?? 0) + calls })).catch(() => undefined)
+    // The web links of the reply go on the card, so an old one is found without scrolling the chat.
+    const found = show.links ? linksIn(result.answer) : []
+    if (found.length) {
+      await (async () => {
+        const now = await $.clock.now()
+        await update($, links, old => ({ ...old, [key]: recordLinks(old[key], found, now) }))
+      })().catch(() => undefined)
     }
     return result
   })
@@ -230,6 +241,7 @@ export const register: Register = (on, options) => {
       await update($, tools, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
       await update($, advisor, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
       await update($, files, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
+      await update($, links, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
       return { text: 'Demo agents removed.' }
     }
     if (args && args !== 'demo') return { text: 'Usage: /agent-sidebar [demo | demo off]' }
@@ -239,6 +251,7 @@ export const register: Register = (on, options) => {
       await update($, tools, old => ({ ...old, ...demoTools(now) }))
       await update($, advisor, old => ({ ...old, ...demoAdvisor() }))
       if (keepFile) await update($, files, old => ({ ...old, ...demoFiles($.plugin.root, now) }))
+      if (show.links) await update($, links, old => ({ ...old, ...demoLinks(now) }))
       await update($, clock, () => now)
     }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
@@ -249,14 +262,14 @@ export const register: Register = (on, options) => {
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const usage = await usageOf($, show.limits)
-    const fileRows = await fileRowsOf($, !!keepFile)
+    const fileRows = await fileRowsOf($, !!keepFile, show.links)
     const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(heightOf(show.activity, fileRows))]
     await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
     return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Button, Link, Text } = $.ui.resolve(e)
     const list = withDemo(await read($, demo), await read($, rows))
     const session = await read($, main)
     const sessionUsd = await read($, total)
@@ -269,9 +282,10 @@ export const register: Register = (on, options) => {
     const usage = await usageOf($, show.limits)
     const entries = items(list, folded)
     const fileMap = keepFile ? await read($, files) : {}
+    const linkMap = show.links ? await read($, links) : {}
     const fileOpen = await read($, filesOpen)
     const filePage = await read($, pageOf)
-    const fileRows = await fileRowsOf($, !!keepFile)
+    const fileRows = await fileRowsOf($, !!keepFile, show.links)
     const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...entries.map(heightOf(show.activity, fileRows))]
     const bodyRows = e.props.scroll.bodyRows
     const closed = list.filter(row => groupOf(row) === 'closed').length
@@ -305,9 +319,82 @@ export const register: Register = (on, options) => {
       const tag = clip(c.tag, width - 6)
       // Left out where the pane is too narrow to hold it beside the tag.
       const bar = c.context !== undefined && width >= [...tag].length + CONTEXT_CELLS + 12 ? contextBar(c.context) : undefined
+      // A folded list on the card, files or links: its line, 8 entries a page, and the line that turns it.
+      const fold = (
+        kind: 'file' | 'link',
+        count: number,
+        entry: (i: number) => { name: string; dim: string; label: string; press?: () => Promise<void>; href?: string },
+      ) => {
+        if (!count) return []
+        const at = kind === 'file' ? c.id : `links:${c.id}`
+        const word = kind === 'file' ? 'files' : 'links'
+        const shown = !!fileOpen[at]
+        const page = listPage(count, filePage[at])
+        const rows = [
+          <Box key={`${word}row:${c.id}`} flexDirection="row">
+            <Text>  </Text>
+            <Button
+              key={`${word}:${c.id}`}
+              label={`${shown ? 'Fold' : 'Unfold'} the ${word} of ${c.tag}`}
+              plain
+              onPress={async () => {
+                await update($, filesOpen, old => ({ ...old, [at]: !old[at] }))
+              }}
+            >
+              <Text dimColor bold>
+                {shown ? '▾' : '▸'} {kind === 'file' ? 'Files' : 'Links'} ({count})
+              </Text>
+            </Button>
+          </Box>,
+        ]
+        if (!shown) return rows
+        for (let i = page.start; i < page.end; i++) {
+          // One row each: the name gives way last, the dim part first.
+          const it = entry(i)
+          const name = clip(it.name, Math.max(4, width - 6))
+          const room = width - 7 - [...name].length
+          const dim = room > 4 && it.dim ? <Text dimColor> {clip(it.dim, room)}</Text> : null
+          rows.push(
+            <Box key={`${kind}row:${c.id}:${i}`} flexDirection="row">
+              <Text>    </Text>
+              {it.href ? (
+                <Text>
+                  <Link href={it.href}>
+                    <Text color={c.color}>{name}</Text>
+                  </Link>
+                </Text>
+              ) : (
+                <Button key={`${kind}:${c.id}:${i}`} label={it.label} plain onPress={it.press!}>
+                  <Text color={c.color}>{name}</Text>
+                </Button>
+              )}
+              {dim}
+            </Box>,
+          )
+        }
+        if (page.pages > 1) {
+          rows.push(
+            <Box key={`${kind}pagerow:${c.id}`} flexDirection="row">
+              <Text>    </Text>
+              <Button
+                key={`${kind}page:${c.id}`}
+                label={`Next ${word} of ${c.tag}`}
+                plain
+                onPress={async () => {
+                  await update($, pageOf, old => ({ ...old, [at]: ((old[at] ?? 0) + 1) % page.pages }))
+                }}
+              >
+                <Text dimColor>
+                  {page.start + 1}–{page.end} of {count} · {page.end < count ? 'older ›' : '‹ newest'}
+                </Text>
+              </Button>
+            </Box>,
+          )
+        }
+        return rows
+      }
       const cardFiles = fileMap[c.id] ?? []
-      const filesShown = !!fileOpen[c.id]
-      const page = filesPage(cardFiles.length, filePage[c.id])
+      const cardLinks = linkMap[c.id] ?? []
       return (
         <Box flexDirection="column" marginTop={1}>
           {/* A row Box, not a Text: a Button cannot sit inside a Text. */}
@@ -334,58 +421,14 @@ export const register: Register = (on, options) => {
               {c.activity}
             </Text>
           ) : null}
-          {cardFiles.length ? (
-            <Box flexDirection="row">
-              <Text>  </Text>
-              <Button
-                key={`files:${c.id}`}
-                label={`${filesShown ? 'Fold' : 'Unfold'} the files of ${c.tag}`}
-                plain
-                onPress={async () => {
-                  await update($, filesOpen, old => ({ ...old, [c.id]: !old[c.id] }))
-                }}
-              >
-                <Text dimColor bold>
-                  {filesShown ? '▾' : '▸'} Files ({cardFiles.length})
-                </Text>
-              </Button>
-            </Box>
-          ) : null}
-          {filesShown
-            ? cardFiles.slice(page.start, page.end).map((file, n) => {
-                const i = page.start + n
-                // One row each: the name gives way last, the folder first.
-                const { name, dir } = fileLabel(file.path)
-                const shownName = clip(name, Math.max(4, width - 6))
-                const room = width - 7 - [...shownName].length
-                return (
-                  <Box key={`filerow:${c.id}:${i}`} flexDirection="row">
-                    <Text>    </Text>
-                    <Button key={`file:${c.id}:${i}`} label={`Preview ${name}`} plain onPress={showFile(file.path)}>
-                      <Text color={c.color}>{shownName}</Text>
-                    </Button>
-                    {room > 4 && dir ? <Text dimColor> {clip(dir, room)}</Text> : null}
-                  </Box>
-                )
-              })
-            : null}
-          {filesShown && page.pages > 1 ? (
-            <Box flexDirection="row">
-              <Text>    </Text>
-              <Button
-                key={`filepage:${c.id}`}
-                label={`Next files of ${c.tag}`}
-                plain
-                onPress={async () => {
-                  await update($, pageOf, old => ({ ...old, [c.id]: ((old[c.id] ?? 0) + 1) % page.pages }))
-                }}
-              >
-                <Text dimColor>
-                  {page.start + 1}–{page.end} of {cardFiles.length} · {page.end < cardFiles.length ? 'older ›' : '‹ newest'}
-                </Text>
-              </Button>
-            </Box>
-          ) : null}
+          {fold('file', cardFiles.length, i => {
+            const { name, dir } = fileLabel(cardFiles[i]!.path)
+            return { name, dim: dir, label: `Preview ${name}`, press: showFile(cardFiles[i]!.path) }
+          })}
+          {fold('link', cardLinks.length, i => {
+            const { text, host } = linkText(cardLinks[i]!)
+            return { name: text, dim: host, label: text, href: cardLinks[i]!.url }
+          })}
           <Text wrap="truncate-end">
             {/* The context bar on the left, the tag on the right: the used part in the card's color,
                 the rest dark, the percentage across both. */}
