@@ -13,6 +13,21 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 
 <sub>Rendered previews of the pane's layout and colors.</sub>
 
+## Contents
+
+- [Features](#features)
+  - [A card for every agent](#a-card-for-every-agent) · [What the symbols mean](#what-the-symbols-mean) · [What each agent is doing](#what-each-agent-is-doing)
+  - [Plan usage](#plan-usage) · [The main card](#the-main-card) · [Tokens and cost](#tokens-and-cost)
+  - [Files each agent wrote](#files-each-agent-wrote) · [Links each agent gave](#links-each-agent-gave) · [An index of the chat](#an-index-of-the-chat)
+  - [Open at start](#open-at-start) · [System notifications](#system-notifications) · [More room for the chat](#more-room-for-the-chat)
+- [Install](#install)
+- [Use](#use)
+- [Options](#options)
+- [Update](#update)
+- [What it runs and what it sends](#what-it-runs-and-what-it-sends)
+- [Develop](#develop)
+- [License](#license)
+
 ## Features
 
 ### A card for every agent
