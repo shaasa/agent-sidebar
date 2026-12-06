@@ -300,4 +300,4 @@ claude plugin test .                  # run the tests in tests/
 
 ## License
 
-MIT
+[MIT with the Commons Clause](LICENSE): use it, at work too, change it and share it, but do not sell it. Versions up to 1.0.0 stay under plain MIT.
