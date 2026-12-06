@@ -223,6 +223,8 @@ Sent through the notification channel set in Claude Code: iTerm2, kitty, Ghostty
 
 ## Update
 
+What changed in each version, from 1.0.0 on: [releases](https://github.com/shaasa/agent-sidebar/releases).
+
 ### Automatic updates
 Claude Code does not auto-update plugins from third-party marketplaces unless you turn it on. To turn it on:
 

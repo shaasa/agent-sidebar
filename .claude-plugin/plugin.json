@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.16.0",
+  "version": "1.0.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files and links (web pages and local files) each one gave, with a file preview, plus an index of the chat that jumps to each marked part of a reply",
   "author": {
     "name": "shaasa",
