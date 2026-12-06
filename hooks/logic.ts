@@ -290,20 +290,33 @@ export const fileLabel = (path: string): { name: string; dir: string } => {
   return { name: path.slice(cut + 1), dir }
 }
 
-// The web links in a reply: `[label](url)` with its label, bare URLs as they are, trailing punctuation left out.
+// The links in a reply: web ones, `file://` ones, and markdown links to an absolute path (kept as `file://`).
+// `[label](url)` with its label, bare URLs as they are, trailing punctuation left out. Bare paths are left out: every `file:line` reference would be one.
 export const linksIn = (text: string): { url: string; label?: string }[] => {
   const found: { url: string; label?: string }[] = []
-  const rest = text.replace(/\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)/g, (_, label: string, url: string) => {
-    found.push({ url, label: label.trim() && label.trim() !== url ? label.trim() : undefined })
+  const rest = text.replace(/\[([^\]\n]*)\]\(((?:https?|file):\/\/[^\s)]+|\/[^\s)]+)\)/g, (_, label: string, target: string) => {
+    const url = target.startsWith('/') ? `file://${target}` : target
+    found.push({ url, label: label.trim() && label.trim() !== target ? label.trim() : undefined })
     return ' '
   })
-  for (const [raw] of rest.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
+  for (const [raw] of rest.matchAll(/(?:https?:\/\/|file:\/\/\/)[^\s<>"'`]+/g)) {
     let url = raw.replace(/[.,;:!?*_~]+$/, '')
     // A closing bracket belongs to the URL only when the URL opened one.
     while (/[)\]]$/.test(url) && (url.match(/[(\[]/g)?.length ?? 0) < (url.match(/[)\]]/g)?.length ?? 0)) url = url.slice(0, -1)
     found.push({ url })
   }
   return found
+}
+
+// The path a `file://` link names, percent escapes decoded; undefined for any other link.
+export const filePathOf = (url: string): string | undefined => {
+  if (!url.startsWith('file:///')) return undefined
+  const path = url.slice('file://'.length)
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
 }
 
 // A link seen again moves to the top, keeping the label it had if the new one has none; 50 kept.
@@ -359,7 +372,13 @@ export const INDEX_RULE = [
 ].join('\n')
 
 // "github.com/shaasa/agent-sidebar" for a link with no label: the URL without its scheme.
+// A file link: its label or file name, and its folder dim beside it.
 export const linkText = (link: LinkEntry): { text: string; host: string } => {
+  const path = filePathOf(link.url)
+  if (path !== undefined) {
+    const { name, dir } = fileLabel(path)
+    return { text: link.label ?? name, host: dir }
+  }
   const bare = link.url.replace(/^https?:\/\//, '')
   return { text: link.label ?? bare, host: link.label ? bare.split('/')[0]! : '' }
 }

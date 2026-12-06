@@ -110,6 +110,24 @@ test('the links of a card fold open as clickable links', async ($, on) => {
   await ui.unmount()
 })
 
+test('a file link opens the file with the system app', async ($, on) => {
+  on('state.get', ($, e, next) =>
+    e.key === 'links' ? { value: { value: { main: [{ url: 'file:///tmp/s/esempio.pdf', at: 1 }] }, version: 1 } } : next(e),
+  )
+  on('session.machine', () => ({ value: { sysname: 'Darwin', release: '24.1.0', machine: 'arm64', packageManagers: [], runtimes: [] } }))
+  let ran: unknown
+  on('process.run', (_, e) => {
+    ran = e
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'links:main' })
+  expect((await ui.find({ type: 'Text', text: /esempio\.pdf/ }))?.text).toBe('esempio.pdf')
+  await ui.press({ key: 'link:main:0' })
+  expect(JSON.stringify(ran)).toContain('["open","/tmp/s/esempio.pdf"]')
+  await ui.unmount()
+})
+
 test('the index folds open on the main card, one pressable entry per anchor', async ($, on) => {
   // The jump itself ($.ui.scroll to a transcript row) has no stand-in in tests: checked on screen.
   on('state.get', ($, e, next) =>

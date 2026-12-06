@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAX_ANCHORS, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAX_ANCHORS, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, filePathOf, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -300,7 +300,21 @@ test('the links of a reply: markdown ones with their label, bare ones without th
     { url: 'http://x.io/a?b=1' },
   ])
   expect(linksIn('[https://a.io](https://a.io)')).toEqual([{ url: 'https://a.io', label: undefined }])
-  expect(linksIn('no links, file:///tmp/x')).toEqual([])
+  expect(linksIn('no links, /tmp/x or ./a.md or file:/tmp/y')).toEqual([])
+})
+
+test('file links: file:// ones and markdown links to an absolute path, shown by file name', () => {
+  const text = 'Here [the PDF](/tmp/s/esempio.pdf), and file:///tmp/s/a%20b.pdf. Also [x](file:///tmp/c.md)'
+  expect(linksIn(text)).toEqual([
+    { url: 'file:///tmp/s/esempio.pdf', label: 'the PDF' },
+    { url: 'file:///tmp/c.md', label: 'x' },
+    { url: 'file:///tmp/s/a%20b.pdf' },
+  ])
+  expect(filePathOf('file:///tmp/s/a%20b.pdf')).toBe('/tmp/s/a b.pdf')
+  expect(filePathOf('file:///tmp/100%.pdf')).toBe('/tmp/100%.pdf')
+  expect(filePathOf('https://a.io')).toBeUndefined()
+  expect(linkText({ url: 'file:///Users/bea/x/report.pdf', at: 1 })).toEqual({ text: 'report.pdf', host: '~/x' })
+  expect(linkText({ url: 'file:///tmp/r.pdf', label: 'Report', at: 1 })).toEqual({ text: 'Report', host: '/tmp' })
 })
 
 test('a link seen again moves to the top and keeps its label', () => {

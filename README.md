@@ -106,8 +106,10 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - Files written from the shell (`cat > x.md`, scripts) are not listed: only the `Write`, `Edit` and `NotebookEdit` tools.
 
 ### Links each agent gave
-- Under the files, a **`▸ Links (5)`** line lists the **web links** in the agent's replies, folded by default.
+- Under the files, a **`▸ Links (5)`** line lists the **links** in the agent's replies, folded by default.
 - Each one is **clickable** and opens in the browser: no more scrolling a long chat to find an old one.
+- **Local files** count too: a `file:///…` link, or a markdown link to an absolute path such as `[report](/tmp/report.pdf)`. A press opens the file with its app (a PDF in Preview), with `open` on macOS and `xdg-open` on Linux. Bare paths in the text are left out.
+- A file link shows the file name, or its label, with the folder dim beside it.
 - A markdown link shows its label, with the site dim beside it; a bare URL shows without `https://`.
 - Newest first, 8 at a time, a link given again moves to the top. Turn it off with the `links` option.
 
@@ -198,7 +200,7 @@ Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
 | `context` | The context bar | `true`, `false` | `true` |
 | `tools` | The tool in use and the tool calls so far | `true`, `false` | `true` |
 | `limits` | The plan usage bars above the main card | `true`, `false` | `true` |
-| `links` | The web links each agent's replies gave | `true`, `false` | `true` |
+| `links` | The links each agent's replies gave: web pages and local files | `true`, `false` | `true` |
 | `index` | The chat index on the main card, and the rule that asks Claude for `⚓` anchors | `true`, `false` | `true` |
 | `open_at_start` | Open the pane as every session starts | `true`, `false` | `true` |
 | `star_hint` | `★ star · github` on the count line, to star the repository | `true`, `false` | `true` |
@@ -247,7 +249,7 @@ claude plugin update agent-sidebar@agent-sidebar
 | Hook | What it does |
 | --- | --- |
 | `session.start` | Registers the `/agent-sidebar` command. Once a second it reads the session's agent list (`$.agent.list`) the session's figures (`$.session.usage`, `$.session.model`), updates the pane, opens the pane when a new agent appears (and as the session starts, with `open_at_start`), and sends a notification when an agent finishes or fails. |
-| `turn.step` | Counts the advisor calls in each step's result, and notes the web links in its reply text, for the cards. It changes nothing in the step. |
+| `turn.step` | Counts the advisor calls in each step's result, and notes the links in its reply text, for the cards. It changes nothing in the step. |
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. After a `Write`, `Edit` or `NotebookEdit` that worked it notes the file's path, for the card's file list. It changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
@@ -282,7 +284,7 @@ Every call the mod makes, and what it does:
 | `$.ui.close` | Closes the preview. | No |
 | `$.ui.scroll` | Scrolls the chat to the reply of the index entry you clicked. | No |
 | `$.clock.after` | Notes a reply's `⚓` lines right after it is drawn. | No |
-| `$.process.run` | Runs `gh api -X PUT user/starred/shaasa/agent-sidebar` when you press `★ star`; if that fails, `open` (macOS) or `xdg-open` (Linux) with the repository page. | Yes: your star, to GitHub, through your `gh`. Only on your press. |
+| `$.process.run` | Runs `gh api -X PUT user/starred/shaasa/agent-sidebar` when you press `★ star`; if that fails, `open` (macOS) or `xdg-open` (Linux) with the repository page. Also `open`/`xdg-open` with a local file when you press its link. | Yes: your star, to GitHub, through your `gh`. Only on your press. |
 | `$.session.machine` | Reads the system's name, to pick `open` or `xdg-open`. | No |
 | `$.store.get`, `$.store.set` | Remember across sessions that you starred, to hide the star. | No |
 

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRow, AnchorEntry, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
-import { INDEX_RULE, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import { INDEX_RULE, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, filePathOf, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -37,14 +37,25 @@ async function star($: EngineInterface) {
   const ran = await $.process.run(['gh', 'api', '-X', 'PUT', `user/starred/${REPO}`]).catch(() => undefined)
   if (ran?.exitCode !== 0) {
     // shortcut: macOS and Linux openers only; elsewhere the github link beside the star opens the page.
-    const opener = { Darwin: 'open', Linux: 'xdg-open' }[(await $.session.machine().catch(() => undefined))?.sysname ?? '']
-    const opened = opener ? await $.process.run([opener, `https://github.com/${REPO}`]).catch(() => undefined) : undefined
-    return void (await $.ui.toast(opened?.exitCode === 0 ? 'gh is not signed in: star it on the page just opened.' : 'gh is not signed in: press github to star it on the page.'))
+    const opened = await openWith($, `https://github.com/${REPO}`)
+    return void (await $.ui.toast(opened ? 'gh is not signed in: star it on the page just opened.' : 'gh is not signed in: press github to star it on the page.'))
   }
   // The atom first: the star goes away even if the store refuses the write.
   await update($, starred, () => true)
   await $.store.set('starred', true).catch(() => undefined)
   await $.ui.toast('Starred. Thank you!')
+}
+
+// Opens a URL or a file with the system's own app: whether it did (macOS and Linux only).
+async function openWith($: EngineInterface, target: string): Promise<boolean> {
+  const opener = { Darwin: 'open', Linux: 'xdg-open' }[(await $.session.machine().catch(() => undefined))?.sysname ?? '']
+  const ran = opener ? await $.process.run([opener, target]).catch(() => undefined) : undefined
+  return ran?.exitCode === 0
+}
+
+// A press on a file link opens the file with its app (a PDF in Preview): a terminal may not open `file://` links itself.
+async function openFile($: EngineInterface, path: string) {
+  if (!(await openWith($, path))) await $.ui.toast(`Cannot open ${fileLabel(path).name}: it is gone, or there is no app for it here.`)
 }
 
 const GROUP_TITLE: Record<Group, string> = { idle: 'Inactive', closed: 'Finished' }
@@ -496,7 +507,8 @@ export const register: Register = (on, options) => {
           })}
           {fold('link', cardLinks.length, i => {
             const { text, host } = linkText(cardLinks[i]!)
-            return { name: text, dim: host, label: text, href: cardLinks[i]!.url }
+            const path = filePathOf(cardLinks[i]!.url)
+            return path === undefined ? { name: text, dim: host, label: text, href: cardLinks[i]!.url } : { name: text, dim: host, label: `Open ${text}`, press: () => openFile($, path) }
           })}
           <Text wrap="truncate-end">
             {/* The context bar on the left, the tag on the right: the used part in the card's color,
