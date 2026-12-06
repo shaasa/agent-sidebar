@@ -28,6 +28,24 @@ const index = atom({ plugin: 'agent-sidebar', key: 'index' } as const, [] as Anc
 // Whether the pane was opened as this session started: a reload runs session.start again, and must not reopen a pane closed since.
 const autoOpened = atom({ plugin: 'agent-sidebar', key: 'autoOpened' } as const, false)
 const preview = atom({ plugin: 'agent-sidebar', key: 'preview' } as const, { path: '', text: '' } as Preview)
+// Whether the person starred the repository from the pane: kept in the store too, so the star stays hidden in later sessions.
+const starred = atom({ plugin: 'agent-sidebar', key: 'starred' } as const, false)
+const REPO = 'shaasa/agent-sidebar'
+
+// A press on the star stars the repository with the person's own gh; without gh it opens the repository page instead.
+async function star($: EngineInterface) {
+  const ran = await $.process.run(['gh', 'api', '-X', 'PUT', `user/starred/${REPO}`]).catch(() => undefined)
+  if (ran?.exitCode !== 0) {
+    // shortcut: macOS and Linux openers only; elsewhere the github link beside the star opens the page.
+    const opener = { Darwin: 'open', Linux: 'xdg-open' }[(await $.session.machine().catch(() => undefined))?.sysname ?? '']
+    const opened = opener ? await $.process.run([opener, `https://github.com/${REPO}`]).catch(() => undefined) : undefined
+    return void (await $.ui.toast(opened?.exitCode === 0 ? 'gh is not signed in: star it on the page just opened.' : 'gh is not signed in: press github to star it on the page.'))
+  }
+  // The atom first: the star goes away even if the store refuses the write.
+  await update($, starred, () => true)
+  await $.store.set('starred', true).catch(() => undefined)
+  await $.ui.toast('Starred. Thank you!')
+}
 
 const GROUP_TITLE: Record<Group, string> = { idle: 'Inactive', closed: 'Finished' }
 
@@ -110,6 +128,7 @@ export const register: Register = (on, options) => {
     links: options.links !== false,
     index: options.index !== false,
   }
+  const starHint = options.star_hint !== false
   // Open the pane as the session starts, not only when the first agent appears.
   const openAtStart = options.open_at_start !== false
   // Whether the preview pane has had the whole window since it opened.
@@ -124,6 +143,7 @@ export const register: Register = (on, options) => {
       description: 'Opens the side pane with the agents of this session',
       argumentHint: '[demo | demo off]',
     })
+    if (starHint && (await $.store.get('starred').catch(() => undefined)) === true) await update($, starred, () => true)
 
     $.clock.every(1000, () => {
       void (async () => {
@@ -339,6 +359,10 @@ export const register: Register = (on, options) => {
     const first = Math.min(await read($, skip), lastStart(heights, bodyRows))
     const fit = fitting(heights, first, bodyRows)
     const below = Math.max(0, heights.length - first - fit)
+    const head = `${active} active${idle ? ` · ${idle} inactive` : ''} · ${closed} finished`
+    const counts = `${first ? ` · ↑ ${first}` : ''}${below ? ` · ↓ ${below} more` : ''}`
+    // On the count line, so it takes no row of its own; left out where the line has no room for it.
+    const showStar = starHint && !(await read($, starred)) && [...head, ...counts].length + 17 <= width
 
     const card = (c: {
       key: string
@@ -512,11 +536,25 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column">
-        <Text bold>
-          {active} active{idle ? ` · ${idle} inactive` : ''} · {closed} finished
-          {first ? <Text dimColor> · ↑ {first}</Text> : null}
-          {below ? <Text dimColor> · ↓ {below} more</Text> : null}
-        </Text>
+        <Box flexDirection="row">
+          <Text bold>
+            {head}
+            {first ? <Text dimColor> · ↑ {first}</Text> : null}
+            {below ? <Text dimColor> · ↓ {below} more</Text> : null}
+          </Text>
+          {showStar ? <Text dimColor>  </Text> : null}
+          {showStar ? (
+            <Button key="star" label="Star agent-sidebar on GitHub" plain onPress={() => star($)}>
+              <Text color="warning">★ star</Text>
+            </Button>
+          ) : null}
+          {showStar ? (
+            <Text dimColor>
+              {' · '}
+              <Link href={`https://github.com/${REPO}`}>github</Link>
+            </Text>
+          ) : null}
+        </Box>
         {[
           ...(usage.length
             ? [

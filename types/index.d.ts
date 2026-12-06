@@ -46,6 +46,6 @@ export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; index: AnchorEntry[]; autoOpened: boolean; preview: Preview }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; index: AnchorEntry[]; autoOpened: boolean; preview: Preview; starred: boolean }
   }
 }

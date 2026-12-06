@@ -106,7 +106,7 @@ test('the links of a card fold open as clickable links', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /Links \(1\)/ }))?.text).toContain('Links (1)')
   await ui.press({ key: 'links:main' })
-  expect((await ui.find({ type: 'Link' }))?.props).toMatchObject({ href: 'https://github.com/a/b' })
+  expect((await ui.findAll({ type: 'Link' })).map(link => link.props.href)).toContain('https://github.com/a/b')
   await ui.unmount()
 })
 
@@ -150,5 +150,48 @@ test('a reply with anchors is drawn without them, and they land in the index', a
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'index:main' })
   expect((await ui.find({ type: 'Text', text: /Problemi trovati/ }))?.text).toBe('⚓ Problemi trovati')
+  await ui.unmount()
+})
+
+test('a press on the star stars the repository with gh, and the star goes away', async ($, on) => {
+  on('clock.now', () => ({ value: 1000 }))
+  on('ui.toast', () => ({ value: undefined }))
+  let stored: unknown
+  on('store.set', (_, e) => {
+    stored = e
+    return { value: undefined }
+  })
+  let ran: unknown
+  on('process.run', (_, e) => {
+    ran = e
+    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.findAll({ type: 'Link' })).map(link => link.props.href)).toContain('https://github.com/shaasa/agent-sidebar')
+  await ui.press({ key: 'star' })
+  expect(JSON.stringify(ran)).toContain('user/starred/shaasa/agent-sidebar')
+  expect(await ui.find({ type: 'Text', text: /★ star/ })).toBeUndefined()
+  expect(JSON.stringify(stored)).toContain('starred')
+  await ui.unmount()
+})
+
+test('without gh the star opens the repository page, and stays', async ($, on) => {
+  on('clock.now', () => ({ value: 1000 }))
+  let said = ''
+  on('ui.toast', (_, e) => {
+    said = JSON.stringify(e)
+    return { value: undefined }
+  })
+  on('session.machine', () => ({ value: { sysname: 'Darwin', release: '24.1.0', machine: 'arm64', packageManagers: [], runtimes: [] } }))
+  const runs: string[][] = []
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    return { value: { exitCode: e.argv[0] === 'gh' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'star' })
+  expect(runs[1]).toEqual(['open', 'https://github.com/shaasa/agent-sidebar'])
+  expect(said).toContain('page just opened')
+  expect(await ui.find({ type: 'Text', text: /★ star/ })).toBeDefined()
   await ui.unmount()
 })

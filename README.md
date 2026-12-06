@@ -13,13 +13,15 @@ When you run several agents at once, the transcript gets crowded and it is hard 
 
 <sub>Rendered previews of the pane's layout and colors.</sub>
 
+⭐ **If agent-sidebar is useful to you, [star it on GitHub](https://github.com/shaasa/agent-sidebar)**: it helps others find it. You can also press `★ star` in the pane.
+
 ## Contents
 
 - [Features](#features)
   - [A card for every agent](#a-card-for-every-agent) · [What the symbols mean](#what-the-symbols-mean) · [What each agent is doing](#what-each-agent-is-doing)
   - [Plan usage](#plan-usage) · [The main card](#the-main-card) · [Tokens and cost](#tokens-and-cost)
   - [Files each agent wrote](#files-each-agent-wrote) · [Links each agent gave](#links-each-agent-gave) · [An index of the chat](#an-index-of-the-chat)
-  - [Open at start](#open-at-start) · [System notifications](#system-notifications) · [More room for the chat](#more-room-for-the-chat)
+  - [Open at start](#open-at-start) · [Star it from the pane](#star-it-from-the-pane) · [System notifications](#system-notifications) · [More room for the chat](#more-room-for-the-chat)
 - [Install](#install)
 - [Use](#use)
 - [Options](#options)
@@ -123,6 +125,12 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - In the fullscreen layout it sits beside the chat. On the main screen (`CLAUDE_CODE_NO_FLICKER=0`, tmux) it opens above the prompt instead.
 - Closed by hand, it stays closed until the next session, even when the mod updates.
 
+### Star it from the pane
+- If agent-sidebar is useful to you, **a star on GitHub** helps others find it. The count line at the top of the pane ends with **`★ star · github`**.
+- **Press `★ star`** and the mod stars the repository through your own [GitHub CLI](https://cli.github.com) (`gh api -X PUT user/starred/shaasa/agent-sidebar`). It runs **only when you press it**.
+- **No `gh`**, or not signed in: the same press **opens the repository page** in your browser (macOS and Linux), and you star it there. The **`github`** link does the same anywhere.
+- Once starred from the pane it **disappears** for good. Starred on the page instead, or not interested: turn it off with the `star_hint` option.
+
 ### System notifications
 - A notification when an agent **finishes or fails**, so you can look away while agents work.
 - Stopped agents send none, and each agent sends one at most.
@@ -193,6 +201,7 @@ Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
 | `links` | The web links each agent's replies gave | `true`, `false` | `true` |
 | `index` | The chat index on the main card, and the rule that asks Claude for `⚓` anchors | `true`, `false` | `true` |
 | `open_at_start` | Open the pane as every session starts | `true`, `false` | `true` |
+| `star_hint` | `★ star · github` on the count line, to star the repository | `true`, `false` | `true` |
 | `files` | Which files each card lists, from those its agent wrote or edited | `all`, `markdown`, `off`, or extensions like `md, txt, html` | `all` |
 
 ### Palette
@@ -248,9 +257,10 @@ claude plugin update agent-sidebar@agent-sidebar
 | `ui.render` on `AgentRow` | Hides the rows of Claude Code's own agent list under the prompt. The agents themselves are untouched. |
 
 ### What it sends, and where (egress)
-- **Nothing leaves your computer** of its own. No web requests, no other plugin called, no files written. The only files it reads are the ones you click to preview.
+- **Nothing leaves your computer** of its own. No web requests, no other plugin called, no files written. The one exception is the `★ star` you press yourself, below. The only files it reads are the ones you click to preview.
 - **The index rule** (option `index`) is a few lines of fixed text added to Claude's system prompt, so it goes to the model with every request of the main session, like the rest of Claude Code's prompt. It holds nothing of yours.
-- **Notifications** are the only way out of Claude Code, and only to your own desktop: `$.ui.notify` hands the text to the notification channel set in Claude Code (iTerm2, kitty, Ghostty or the terminal bell). The text is the agent's name, description, status and elapsed time. It is sent only when an agent finishes or fails, and never with the `notifications` option off.
+- **The star** (option `star_hint`): only when you press `★ star`, the mod runs your own `gh` to star `shaasa/agent-sidebar` on GitHub, signed in as you. It sends nothing else, and never runs unpressed. Without `gh`, the press opens the repository page in your browser instead, as the `github` link does.
+- **Notifications** are the only other way out of Claude Code, and only to your own desktop: `$.ui.notify` hands the text to the notification channel set in Claude Code (iTerm2, kitty, Ghostty or the terminal bell). The text is the agent's name, description, status and elapsed time. It is sent only when an agent finishes or fails, and never with the `notifications` option off.
 
 Every call the mod makes, and what it does:
 
@@ -272,6 +282,9 @@ Every call the mod makes, and what it does:
 | `$.ui.close` | Closes the preview. | No |
 | `$.ui.scroll` | Scrolls the chat to the reply of the index entry you clicked. | No |
 | `$.clock.after` | Notes a reply's `⚓` lines right after it is drawn. | No |
+| `$.process.run` | Runs `gh api -X PUT user/starred/shaasa/agent-sidebar` when you press `★ star`; if that fails, `open` (macOS) or `xdg-open` (Linux) with the repository page. | Yes: your star, to GitHub, through your `gh`. Only on your press. |
+| `$.session.machine` | Reads the system's name, to pick `open` or `xdg-open`. | No |
+| `$.store.get`, `$.store.set` | Remember across sessions that you starred, to hide the star. | No |
 
 ## Develop
 

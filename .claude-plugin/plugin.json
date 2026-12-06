@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files and web links each one gave, with a file preview, plus an index of the chat that jumps to each marked part of a reply",
   "author": {
     "name": "shaasa",
@@ -24,6 +24,11 @@
     "ui"
   ],
   "types": "./types/index.d.ts",
+  "network": {
+    "hosts": [
+      "api.github.com"
+    ]
+  },
   "userConfig": {
     "palette": {
       "type": "string",
@@ -111,6 +116,12 @@
       "type": "boolean",
       "title": "Open at start",
       "description": "Open the pane as every session starts, not only when the first agent appears.",
+      "default": true
+    },
+    "star_hint": {
+      "type": "boolean",
+      "title": "Star hint",
+      "description": "Show ★ star · github on the pane's count line: a press on ★ star stars the repository with your own gh, the link opens its page. Hidden once starred from the pane.",
       "default": true
     }
   }
