@@ -1,6 +1,6 @@
 import type { AgentInfo } from 'claude-code'
 
-import type { AgentRow, AnchorEntry, FileEntry, LinkEntry, MainInfo, ToolState } from '../types'
+import type { AgentRow, AnchorEntry, BtwEntry, FileEntry, LinkEntry, MainInfo, ToolState } from '../types'
 
 export const MAX_ROWS = 50
 
@@ -165,13 +165,6 @@ export const modelName = (model?: string, effort?: string): string => {
   return effort ? `${short} · ${effort}` : short
 }
 
-// "sonnet 5.5 · high + fable": the advisor model after the model, when there is one.
-export const withAdvisor = (model: string, advisor?: string): string =>
-  advisor ? (model ? `${model} + ${modelName(advisor)}` : `+ ${modelName(advisor)}`) : model
-
-// "advisor ×3": how many times the model consulted its advisor; nothing before the first.
-export const advisorCalls = (n?: number): string => (n ? `advisor ×${n}` : '')
-
 // "cache 4m 12s" while the prompt cache holds, "cache expired" after.
 export const cacheLeft = (until: number | undefined, now: number): string =>
   until === undefined ? '' : until > now ? `cache ${elapsed(until - now)}` : 'cache expired'
@@ -308,6 +301,33 @@ export const linksIn = (text: string): { url: string; label?: string }[] => {
   return found
 }
 
+// What may be a file's path in a reply: whole code spans (a path with spaces) and words holding a `/` or an extension.
+// Only a guess: the caller keeps those that are files. `file:line` references stay out (no file has that name),
+// and so do the local files Links already lists.
+// shortcut: the first 200 candidates of a reply, raise it if a long list of paths loses its end.
+export const pathsIn = (text: string): string[] => {
+  const rest = text.replace(/\]\((?:[a-z]+:\/\/|\/)[^\s)]+\)/g, '] ')
+  const spans = [...rest.matchAll(/`([^`\n]+)`/g)].map(([, span]) => span!.trim())
+  const words = rest.split(/[\s`"'<>()[\]|,;*]+/).map(word => word.replace(/[.:!?…]+$/, ''))
+  const like = (path: string) => /\/[^/]|[^/]\.\w+$/.test(path) && !path.includes('://') && !path.startsWith('//')
+  return [...new Set([...spans, ...words].filter(like))].slice(0, 200)
+}
+
+// A path of a reply made absolute, `.` and `..` folded, so a file has one spelling; undefined for `~` with no home known.
+export const absolutePath = (path: string, cwd: string, home?: string): string | undefined => {
+  if (path.startsWith('~/') && !home) return undefined
+  const full = path.startsWith('~/') ? `${home}${path.slice(1)}` : path.startsWith('/') ? path : `${cwd}/${path}`
+  const parts: string[] = []
+  for (const part of full.split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return `/${parts.join('/')}`
+}
+
+// Files an app shows and the text preview cannot.
+export const opensInApp = (path: string): boolean => /\.(pdf|png|jpe?g|gif|webp|heic|docx?|xlsx?|pptx?)$/i.test(path)
+
 // The path a `file://` link names, percent escapes decoded; undefined for any other link.
 export const filePathOf = (url: string): string | undefined => {
   if (!url.startsWith('file:///')) return undefined
@@ -348,6 +368,48 @@ const anchorLines = (text: string): { titles: string[]; text: string } => {
     else kept.push(line)
   }
   return { titles, text: kept.join('\n') }
+}
+
+// The part of a reply an anchor marks, as the reply stored it: from the line after `⚓ title` to the next anchor
+// or the end, anchors left out. Undefined when the reply has no such anchor.
+export const sectionOf = (text: string, title: string): string | undefined => {
+  const kept: string[] = []
+  let fenced = false
+  let inside = false
+  let found = false
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    const anchor = fenced ? undefined : ANCHOR.exec(line)?.[1]?.trim()
+    if (anchor !== undefined) {
+      if (inside) break
+      inside = anchor === title
+      found ||= inside
+      continue
+    }
+    if (inside) kept.push(line)
+  }
+  return found ? kept.join('\n').trim() : undefined
+}
+
+// One line of the session's transcript (JSONL): the section `title` marks, when the line is a reply of the
+// main session that carries that anchor. Anything else, a line that does not parse included, is undefined.
+export const anchoredSectionIn = (line: string, title: string): string | undefined => {
+  if (!line.includes('\u2693')) return undefined
+  let row: unknown
+  try {
+    row = JSON.parse(line)
+  } catch {
+    return undefined
+  }
+  const entry = row as { type?: unknown; isSidechain?: unknown; message?: { content?: unknown } }
+  if (entry?.type !== 'assistant' || entry.isSidechain === true) return undefined
+  const content = entry.message?.content
+  const text = typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.filter((block): block is { text: string } => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n')
+      : ''
+  return sectionOf(text, title)
 }
 
 // A reply's entries follow its latest drawing (a streamed line may be drawn half written), in the place
@@ -465,5 +527,47 @@ export const demoLinks = (now: number): Record<string, LinkEntry[]> => ({
   ],
 })
 
-// Advisor calls for the demo's agents.
-export const demoAdvisor = (): Record<string, number> => ({ 'demo:1': 3, 'demo:4': 1 })
+// Side questions asked with /btw, newest first. A question is kept with the fork that answers it, matched by its
+// prompt (what followed the command); the answer comes with the fork's report, or as the command's own output when
+// no fork started. Answers are cut past MAX_BTW_CHARS, and the oldest questions dropped past MAX_BTW.
+export const MAX_BTW = 50
+export const MAX_BTW_CHARS = 20_000
+const cut = (text: string): string => (text.length > MAX_BTW_CHARS ? `${text.slice(0, MAX_BTW_CHARS)}\n\n…` : text)
+
+export const askedBtw = (list: BtwEntry[] | undefined, question: string, at: number): BtwEntry[] =>
+  [{ question: question.trim(), at }, ...(list ?? [])].slice(0, MAX_BTW)
+
+// The newest question with that text and no fork yet takes the fork's id. Undefined when none waits for it.
+export const forkedBtw = (list: BtwEntry[], prompt: string, id: string): BtwEntry[] | undefined => {
+  const i = list.findIndex(entry => entry.id === undefined && entry.answer === undefined && entry.question === prompt.trim())
+  return i < 0 ? undefined : list.map((entry, j) => (j === i ? { ...entry, id } : entry))
+}
+
+// The fork's report answers its question; a report of another agent changes nothing.
+export const answeredBtw = (list: BtwEntry[], id: string, text: string): BtwEntry[] | undefined =>
+  list.some(entry => entry.id === id) ? list.map(entry => (entry.id === id ? { ...entry, answer: cut(text) } : entry)) : undefined
+
+// No fork started: the command's printed output, when it has any, is the answer of the newest question waiting.
+export const printedBtw = (list: BtwEntry[], question: string, text: string): BtwEntry[] | undefined => {
+  const i = list.findIndex(entry => entry.id === undefined && entry.answer === undefined && entry.question === question.trim())
+  return i < 0 || !text.trim() ? undefined : list.map((entry, j) => (j === i ? { ...entry, answer: cut(text.trim()) } : entry))
+}
+
+
+// Packs the parts of a card's info into lines of at most `room` cells, ' · ' between those on one line.
+// A part wider than the room takes a line of its own, cut where it is drawn.
+export const wrapParts = <T extends { text: string }>(parts: T[], room: number): T[][] => {
+  const lines: T[][] = []
+  let used = 0
+  for (const part of parts) {
+    const cells = [...part.text].length
+    if (lines.length && used + 3 + cells <= room) {
+      lines[lines.length - 1]!.push(part)
+      used += 3 + cells
+    } else {
+      lines.push([part])
+      used = cells
+    }
+  }
+  return lines
+}

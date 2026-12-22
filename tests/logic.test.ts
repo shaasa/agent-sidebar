@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAX_ANCHORS, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, advisorCalls, mainColor, withAdvisor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, linkText, filePathOf, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend } from '../hooks/logic'
+import { FINISHED, MAX_ANCHORS, MAX_BTW, askedBtw, forkedBtw, answeredBtw, printedBtw, anchoredSectionIn, sectionOf, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, mainColor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, pathsIn, absolutePath, linkText, filePathOf, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend, wrapParts } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -236,15 +236,6 @@ test('the main card color: a name, a hex color, or the palette default', () => {
   expect(mainColor(undefined, 'two-tone')).toBe('#8a8a8a')
 })
 
-test('the advisor shows after the model, and its calls once there is one', () => {
-  expect(withAdvisor('opus 5.5', 'fable')).toBe('opus 5.5 + fable')
-  expect(withAdvisor('sonnet 5.5 · high', 'claude-opus-5-5')).toBe('sonnet 5.5 · high + opus 5.5')
-  expect(withAdvisor('opus 5.5')).toBe('opus 5.5')
-  expect(withAdvisor('', 'fable')).toBe('+ fable')
-  expect(advisorCalls(3)).toBe('advisor ×3')
-  expect(advisorCalls(0)).toBe('')
-})
-
 test('a card grows by its files: the fold line, and one line each when open', () => {
   const [row] = demoRows(0)
   expect(listHeight(0, true)).toBe(0)
@@ -317,6 +308,19 @@ test('file links: file:// ones and markdown links to an absolute path, shown by 
   expect(linkText({ url: 'file:///tmp/r.pdf', label: 'Report', at: 1 })).toEqual({ text: 'Report', host: '/tmp' })
 })
 
+test('the paths of a reply: bare and in backticks, not URLs, file:line references or markdown links Links lists', () => {
+  expect(pathsIn('Wrote /tmp/s/a.csv, `~/My Docs/b.md` and docs/c.md. See README.md!')).toEqual(['~/My Docs/b.md', '/tmp/s/a.csv', '~/My', 'Docs/b.md', 'docs/c.md', 'README.md'])
+  expect(pathsIn('[pdf](/tmp/x.pdf) [w](https://a.io/b.md) https://a.io/c.md file:///tmp/d.md plain words')).toEqual([])
+  expect(pathsIn('at hooks/logic.ts:42')).toEqual(['hooks/logic.ts:42'])
+})
+
+test('a path made absolute has one spelling', () => {
+  expect(absolutePath('./a/../b.md', '/w')).toBe('/w/b.md')
+  expect(absolutePath('~/b.md', '/w', '/Users/bea')).toBe('/Users/bea/b.md')
+  expect(absolutePath('~/b.md', '/w')).toBeUndefined()
+  expect(absolutePath('/tmp/b.md', '/w')).toBe('/tmp/b.md')
+})
+
 test('a link seen again moves to the top and keeps its label', () => {
   let list = recordLinks(undefined, [{ url: 'https://a.io', label: 'A' }, { url: 'https://b.io' }], 1)
   expect(list.map(link => link.url)).toEqual(['https://b.io', 'https://a.io'])
@@ -353,4 +357,49 @@ test('the index keeps growing past its cap, dropping the oldest', () => {
   for (let i = 1; i <= MAX_ANCHORS; i++) list = recordAnchors(list, `m${i}`, [`t${i}`], i)
   expect(list.length).toBe(MAX_ANCHORS)
   expect(list[0]?.title).toBe(`t${MAX_ANCHORS}`)
+})
+
+test('the section an anchor marks runs to the next anchor, a fence holding no anchor', () => {
+  const reply = ['Intro', '\u2693 Prima scelta', '- A', '```', '\u2693 not an anchor', '```', '', '\u2693 Seconda', 'B'].join('\n')
+  expect(sectionOf(reply, 'Prima scelta')).toBe(['- A', '```', '\u2693 not an anchor', '```'].join('\n'))
+  expect(sectionOf(reply, 'Seconda')).toBe('B')
+  expect(sectionOf(reply, 'Missing')).toBeUndefined()
+})
+
+test('a transcript line gives the section only for a main-session reply with that anchor', () => {
+  const reply = (extra: object) => JSON.stringify({ type: 'assistant', ...extra, message: { content: [{ type: 'tool_use' }, { type: 'text', text: '\u2693 Decisione\nUsiamo A' }] } })
+  expect(anchoredSectionIn(reply({}), 'Decisione')).toBe('Usiamo A')
+  expect(anchoredSectionIn(reply({ isSidechain: true }), 'Decisione')).toBeUndefined()
+  expect(anchoredSectionIn(JSON.stringify({ type: 'user', message: { content: '\u2693 Decisione\nx' } }), 'Decisione')).toBeUndefined()
+  expect(anchoredSectionIn('{"type":"assistant", \u2693 broken', 'Decisione')).toBeUndefined()
+  expect(anchoredSectionIn(reply({}), 'Altro')).toBeUndefined()
+})
+
+test('a side question waits, takes its fork, then its answer; other agents change nothing', () => {
+  const asked = askedBtw([], '  cos\'è il remo kepler ', 5)
+  expect(asked).toEqual([{ question: "cos'è il remo kepler", at: 5 }])
+  expect(forkedBtw(asked, 'altro', 'f1')).toBeUndefined()
+  const forked = forkedBtw(asked, "cos'è il remo kepler", 'f1')!
+  expect(forked[0]!.id).toBe('f1')
+  expect(answeredBtw(forked, 'other', 'x')).toBeUndefined()
+  expect(answeredBtw(forked, 'f1', 'Un remo.')![0]!.answer).toBe('Un remo.')
+  expect(askedBtw(Array.from({ length: MAX_BTW }, (_, i) => ({ question: `q${i}`, at: i })), 'new', 99).length).toBe(MAX_BTW)
+})
+
+test('with no fork, the printed output answers the waiting question, when there is one', () => {
+  const asked = askedBtw([], 'q', 1)
+  expect(printedBtw(asked, 'q', '  ')).toBeUndefined()
+  expect(printedBtw(asked, 'q', 'Risposta')![0]!.answer).toBe('Risposta')
+  expect(printedBtw(asked, 'altra', 'Risposta')).toBeUndefined()
+})
+
+test('info parts wrap to the width, a part wider than it alone on its line', () => {
+  const parts = ['main', 'running', 'cache 4m 12s', '~$1.20 total'].map(text => ({ text }))
+  expect(wrapParts(parts, 16).map(line => line.map(part => part.text))).toEqual([['main', 'running'], ['cache 4m 12s'], ['~$1.20 total']])
+  expect(wrapParts(parts, 5)).toHaveLength(4)
+  expect(wrapParts(parts, 80)).toHaveLength(1)
+})
+
+test('a scroll before anything is drawn stays at the top', () => {
+  expect(scrolled(2, 3, [], 40)).toBe(0)
 })

@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
-import type { AgentRow, AnchorEntry, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
-import { INDEX_RULE, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, advisorCalls, cacheLeft, contextBar, demoAdvisor, demoFiles, demoLinks, linksIn, linkText, filePathOf, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, withAdvisor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend } from './logic'
+import type { AgentRow, AnchorEntry, BtwEntry, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
+import { INDEX_RULE, anchoredSectionIn, askedBtw, forkedBtw, answeredBtw, printedBtw, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, demoFiles, demoLinks, linksIn, pathsIn, absolutePath, opensInApp, linkText, filePathOf, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend, wrapParts } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -12,7 +12,6 @@ const TITLE = 'Agents'
 const rows = atom({ plugin: 'agent-sidebar', key: 'rows' } as const, [])
 const demo = atom({ plugin: 'agent-sidebar', key: 'demo' } as const, [])
 const sessionInfo = atom({ plugin: 'agent-sidebar', key: 'session' } as const, {} as MainInfo)
-const advisor = atom({ plugin: 'agent-sidebar', key: 'advisor' } as const, {} as Record<string, number>)
 const tools = atom({ plugin: 'agent-sidebar', key: 'tools' } as const, {} as Record<string, ToolState>)
 const clock = atom({ plugin: 'agent-sidebar', key: 'now' } as const, 0)
 const total = atom({ plugin: 'agent-sidebar', key: 'total' } as const, 0)
@@ -25,6 +24,10 @@ const links = atom({ plugin: 'agent-sidebar', key: 'links' } as const, {} as Rec
 // Fold and page of each card's lists, by card id for its files and `links:<id>` for its links.
 const pageOf = atom({ plugin: 'agent-sidebar', key: 'filesPage' } as const, {} as Record<string, number>)
 const index = atom({ plugin: 'agent-sidebar', key: 'index' } as const, [] as AnchorEntry[])
+// When the main conversation was last summarized: index entries older than it lie in replies the chat no longer holds.
+const compactedAt = atom({ plugin: 'agent-sidebar', key: 'compactedAt' } as const, 0)
+// The side questions asked with /btw, with their answers: kept with the conversation.
+const btw = atom({ plugin: 'agent-sidebar', key: 'btw' } as const, [] as BtwEntry[])
 // Whether the pane was opened as this session started: a reload runs session.start again, and must not reopen a pane closed since.
 const autoOpened = atom({ plugin: 'agent-sidebar', key: 'autoOpened' } as const, false)
 const preview = atom({ plugin: 'agent-sidebar', key: 'preview' } as const, { path: '', text: '' } as Preview)
@@ -91,7 +94,7 @@ async function track(
   const key = agentId ?? 'main'
   await (async () => {
     const now = await $.clock.now()
-    await update($, files, old => ({ ...old, [key]: recordFile(old[key], path, now) }))
+    await update($, files, old => ({ ...old, [key]: recordFile(old[key], path, now) }), { lasts: 'transcript' })
     if ((await read($, preview)).path === path) {
       const text = drawable(await $.fs.read(path))
       await update($, preview, () => ({ path, text }))
@@ -99,17 +102,58 @@ async function track(
   })().catch(() => undefined)
 }
 
+// The files a reply names by their bare path go on the card too, when they exist. One already listed keeps its place.
+async function trackNamed($: EngineInterface, keep: (path: string) => boolean, key: string, text: string) {
+  const named = pathsIn(text)
+  if (!named.length) return
+  const cwd = await $.session.cwd()
+  const home = await $.env.get('HOME').catch(() => undefined)
+  const paths = [...new Set(named.map(path => absolutePath(path, cwd, home)))].filter(path => path !== undefined && keep(path)) as string[]
+  const kinds = await Promise.all(paths.map(path => $.fs.stat(path).then(stat => stat.kind, () => undefined)))
+  const found = paths.filter((_, i) => kinds[i] === 'file')
+  if (!found.length) return
+  const now = await $.clock.now()
+  await update($, files, old => {
+    const listed = new Set((old[key] ?? []).map(file => file.path))
+    const added = found.filter(path => !listed.has(path))
+    return added.length ? { ...old, [key]: added.reduce((list, path) => recordFile(list, path, now), old[key] ?? []) } : old
+  }, { lasts: 'transcript' })
+}
+
 // The anchors a drawn reply carries go in the index. Called after the drawing: a render hook cannot write.
 async function noteAnchors($: EngineInterface, id: string, titles: string[]) {
   const before = await read($, index)
   const now = await $.clock.now()
   if (JSON.stringify(recordAnchors(before, id, titles, now)) !== JSON.stringify(before)) {
-    await update($, index, old => recordAnchors(old, id, titles, now))
+    await update($, index, old => recordAnchors(old, id, titles, now), { lasts: 'transcript' })
   }
 }
 
+// The part of a reply an index entry marks, read back from the session's transcript: for an entry whose reply the
+// chat no longer holds, as after a summary. The transcript is read in pieces under the 4 MiB a read may give, each
+// ending at a line's end; of several replies with that anchor, the latest wins.
+const PIECE = 4_000_000
+async function anchoredSection($: EngineInterface, title: string): Promise<string | undefined> {
+  const { transcriptPath } = await $.session.info()
+  if (!transcriptPath) return undefined
+  const { size } = await $.fs.stat(transcriptPath)
+  let found: string | undefined
+  for (let offset = 0; offset < size; ) {
+    const text = await $.fs.read(transcriptPath, { offset, length: PIECE })
+    const last = offset + PIECE >= size
+    const end = text.lastIndexOf('\n')
+    // shortcut: a single line longer than a piece is skipped; replies are far shorter.
+    const whole = last || end < 0 ? text : text.slice(0, end + 1)
+    for (const line of whole.split('\n')) found = anchoredSectionIn(line, title) ?? found
+    if (last) break
+    offset += end < 0 ? PIECE : new TextEncoder().encode(whole).length
+  }
+  return found
+}
+
 // The rows each card's index, files and links take ('main' for the main card), as the pane draws them.
-async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean, withIndex: boolean): Promise<(id: string) => number> {
+async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean, withIndex: boolean, withBtw: boolean): Promise<(id: string) => number> {
+  const asked = withBtw ? await read($, btw) : []
   const fileMap = withFiles ? await read($, files) : {}
   const linkMap = withLinks ? await read($, links) : {}
   const anchors = withIndex ? await read($, index) : []
@@ -117,13 +161,17 @@ async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boo
   const pages = await read($, pageOf)
   const l = `links:`
   const x = `index:`
+  // The Btw line shows even with no question yet: it holds the button that asks one.
   return id =>
+    (id === 'main' && withBtw ? Math.max(1, listHeight(asked.length, !!opened['btw:' + id], pages['btw:' + id])) : 0) +
     (id === 'main' ? listHeight(anchors.length, !!opened[x + id], pages[x + id]) : 0) +
     listHeight(fileMap[id]?.length ?? 0, !!opened[id], pages[id]) +
     listHeight(linkMap[id]?.length ?? 0, !!opened[l + id], pages[l + id])
 }
 
 export const register: Register = (on, options) => {
+  // The rows of each block as last drawn: the info lines wrap to the pane's width, which only the render knows.
+  let drawnHeights: number[] = []
   const palette: Palette = options.palette === 'two-tone' ? 'two-tone' : 'colorful'
   const notifications = options.notifications !== false
   const mainHue = mainColor(options.main_color, palette)
@@ -135,9 +183,9 @@ export const register: Register = (on, options) => {
     context: options.context !== false,
     tools: options.tools !== false,
     limits: options.limits !== false,
-    advisor: options.advisor !== false,
     links: options.links !== false,
     index: options.index !== false,
+    btw: options.btw !== false,
   }
   const starHint = options.star_hint !== false
   // Open the pane as the session starts, not only when the first agent appears.
@@ -183,11 +231,7 @@ export const register: Register = (on, options) => {
         const usage = await $.session.usage()
         const usd = usage.cost?.usd ?? 0
         if (usd !== (await read($, total))) await update($, total, () => usd)
-        const advisorModel = await $.settings.read({ key: 'advisorModel' }).catch(() => undefined)
-        const info = {
-          ...mainInfo(usage, await $.session.model().catch(() => undefined)),
-          advisor: typeof advisorModel === 'string' && advisorModel ? advisorModel : undefined,
-        }
+        const info = mainInfo(usage, await $.session.model().catch(() => undefined))
         if (JSON.stringify(info) !== JSON.stringify(await read($, sessionInfo))) await update($, sessionInfo, () => info)
         // The clock ticks every second only while someone is working: no redraws at rest.
         // At rest, a warm prompt cache still counts down on the main card, every 5 seconds.
@@ -217,7 +261,50 @@ export const register: Register = (on, options) => {
     return started
   })
 
+  if (show.btw) {
+    // A /btw typed by the person: its question goes in the list. The answer comes with the fork that answers it,
+    // or as the command's printed output when no fork starts. Read only: the command runs as typed.
+    on('command.run', { command: 'btw' }, async ($, e, next) => {
+      const question = e.args.trim()
+      if (question) {
+        const now = await $.clock.now()
+        await update($, btw, old => askedBtw(old, question, now), { lasts: 'transcript' }).catch(() => undefined)
+      }
+      const done = await next(e)
+      if (question && typeof done.text === 'string' && !done.text.startsWith('\u2442')) {
+        await update($, btw, old => printedBtw(old, question, done.text ?? '') ?? old, { lasts: 'transcript' }).catch(() => undefined)
+      }
+      return done
+    })
+    // A fork no tool call starts, its prompt a waiting question: the fork that answers it.
+    on('agent.spawn', async ($, e, next) => {
+      const spawned = await next(e)
+      if (e.fork && !e.tool_use_id && 'agentId' in spawned && spawned.agentId) {
+        const id = spawned.agentId
+        const list = await read($, btw)
+        if (forkedBtw(list, e.prompt, id)) await update($, btw, old => forkedBtw(old, e.prompt, id) ?? old, { lasts: 'transcript' }).catch(() => undefined)
+      }
+      return spawned
+    })
+    // That fork's report is the answer. Read only: the report reaches the chat as before.
+    on('agent.report', async ($, e, next) => {
+      const done = await next(e)
+      const list = await read($, btw)
+      if (answeredBtw(list, e.agentId, e.text)) await update($, btw, old => answeredBtw(old, e.agentId, e.text) ?? old, { lasts: 'transcript' }).catch(() => undefined)
+      return done
+    })
+  }
+
   if (show.index) {
+    // A summary of the main conversation: noted, so the index reads older entries back from the transcript.
+    on('session.compact', async ($, e, next) => {
+      const done = await next(e)
+      if (e.agentId === undefined && e.trigger !== 'precompute' && !('skip' in done)) {
+        const now = await $.clock.now()
+        await update($, compactedAt, () => now, { lasts: 'transcript' }).catch(() => undefined)
+      }
+      return done
+    })
     // The main session's model is asked to mark what is worth finding again; a teammate's is not.
     on('prompt.compose', async ($, e, next) => {
       const composed = await next(e)
@@ -234,22 +321,20 @@ export const register: Register = (on, options) => {
   }
 
   // The main session's own turns: no agentId. A subagent's turns carry theirs.
-  // Counts the times each loop's model consulted the advisor: the API runs it inside the request,
-  // so it shows only in the step's result. Read only: the step goes on unchanged.
+  // Reads each step's reply. Read only: the step goes on unchanged.
   on('turn.step', async function* ($, e, next) {
     const result = yield* next(e)
     if (!result) return result
     const key = e.agentId ?? 'main'
-    const calls = show.advisor ? (result.serverToolUses ?? []).filter(use => use.name === 'advisor').length : 0
-    if (calls) await update($, advisor, old => ({ ...old, [key]: (old[key] ?? 0) + calls })).catch(() => undefined)
     // The web links of the reply go on the card, so an old one is found without scrolling the chat.
     const found = show.links ? linksIn(result.answer) : []
     if (found.length) {
       await (async () => {
         const now = await $.clock.now()
-        await update($, links, old => ({ ...old, [key]: recordLinks(old[key], found, now) }))
+        await update($, links, old => ({ ...old, [key]: recordLinks(old[key], found, now) }), { lasts: 'transcript' })
       })().catch(() => undefined)
     }
+    if (keepFile) await trackNamed($, keepFile, key, result.answer).catch(() => undefined)
     return result
   })
 
@@ -313,9 +398,8 @@ export const register: Register = (on, options) => {
     if (args === 'demo off') {
       await update($, demo, () => [])
       await update($, tools, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
-      await update($, advisor, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
-      await update($, files, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
-      await update($, links, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))))
+      await update($, files, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))), { lasts: 'transcript' })
+      await update($, links, old => Object.fromEntries(Object.entries(old).filter(([id]) => !isDemo(id))), { lasts: 'transcript' })
       return { text: 'Demo agents removed.' }
     }
     if (args && args !== 'demo') return { text: 'Usage: /agent-sidebar [demo | demo off]' }
@@ -323,9 +407,8 @@ export const register: Register = (on, options) => {
       const now = await $.clock.now()
       await update($, demo, () => demoRows(now))
       await update($, tools, old => ({ ...old, ...demoTools(now) }))
-      await update($, advisor, old => ({ ...old, ...demoAdvisor() }))
-      if (keepFile) await update($, files, old => ({ ...old, ...demoFiles($.plugin.root, now) }))
-      if (show.links) await update($, links, old => ({ ...old, ...demoLinks(now) }))
+      if (keepFile) await update($, files, old => ({ ...old, ...demoFiles($.plugin.root, now) }), { lasts: 'transcript' })
+      if (show.links) await update($, links, old => ({ ...old, ...demoLinks(now) }), { lasts: 'transcript' })
       await update($, clock, () => now)
     }
     const opened = await $.ui.open({ id: PANE, title: TITLE })
@@ -335,10 +418,7 @@ export const register: Register = (on, options) => {
 
   // The pane scrolls its own cards, so the count line above them stays put: the engine's window never moves.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const usage = await usageOf($, show.limits)
-    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index)
-    const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...items(withDemo(await read($, demo), await read($, rows)), await read($, open)).map(heightOf(show.activity, fileRows))]
-    await update($, skip, old => scrolled(old, e.by, heights, e.bodyRows))
+    await update($, skip, old => scrolled(old, e.by, drawnHeights, e.bodyRows))
     return {}
   })
 
@@ -351,30 +431,19 @@ export const register: Register = (on, options) => {
     const width = Math.max(20, e.props.bodyColumns ?? e.viewport?.columns ?? 60)
     const folded = await read($, open)
     const toolMap = await read($, tools)
-    const advisorMap = await read($, advisor)
     const sessionData = await read($, sessionInfo)
     const usage = await usageOf($, show.limits)
     const entries = items(list, folded)
     const fileMap = keepFile ? await read($, files) : {}
     const linkMap = show.links ? await read($, links) : {}
     const anchors = show.index ? await read($, index) : []
+    const asked = show.btw ? await read($, btw) : []
     const fileOpen = await read($, filesOpen)
     const filePage = await read($, pageOf)
-    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index)
-    const heights = [...(usage.length ? [limitsHeight(usage)] : []), CARD_ROWS + fileRows('main'), ...entries.map(heightOf(show.activity, fileRows))]
-    const bodyRows = e.props.scroll.bodyRows
+    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index, show.btw)
     const closed = list.filter(row => groupOf(row) === 'closed').length
     const idle = list.filter(row => groupOf(row) === 'idle').length
     const active = list.length - closed - idle
-    // Clamped again here: the list may have shrunk since the last scroll.
-    const first = Math.min(await read($, skip), lastStart(heights, bodyRows))
-    const fit = fitting(heights, first, bodyRows)
-    const below = Math.max(0, heights.length - first - fit)
-    const head = `${active} active${idle ? ` · ${idle} inactive` : ''} · ${closed} finished`
-    const counts = `${first ? ` · ↑ ${first}` : ''}${below ? ` · ↓ ${below} more` : ''}`
-    // On the count line, so it takes no row of its own; left out where the line has no room for it.
-    const showStar = starHint && !(await read($, starred)) && [...head, ...counts].length + 17 <= width
-
     const card = (c: {
       key: string
       id: string
@@ -382,7 +451,7 @@ export const register: Register = (on, options) => {
       kind: string
       status: AgentRow['status']
       time: string
-      extra?: string
+      extra?: string[]
       tool?: string
       model?: string
       activity?: string
@@ -393,40 +462,49 @@ export const register: Register = (on, options) => {
     }) => {
       const label = LABEL[c.status]
       // The model goes after the title, in the card's color; the title gives way first.
-      const model = c.model ? clip(` · ${c.model}`, Math.max(0, width - 16)) : ''
+      // Where the model would leave the title under 20 cells, it opens the info lines instead.
+      const inTitle = !!c.model && width - [...c.model].length - 9 >= Math.min(20, [...c.title].length)
+      const model = inTitle ? ` · ${c.model}` : ''
       const title = clip(c.title, Math.max(8, width - 6 - [...model].length))
       const tag = clip(c.tag, width - 6)
       // Left out where the pane is too narrow to hold it beside the tag.
       const bar = c.context !== undefined && width >= [...tag].length + CONTEXT_CELLS + 12 ? contextBar(c.context) : undefined
       // A folded list on the card, files or links: its line, 8 entries a page, and the line that turns it.
       const fold = (
-        kind: 'file' | 'link' | 'anchor',
+        kind: 'file' | 'link' | 'anchor' | 'btw',
         count: number,
         entry: (i: number) => { name: string; dim: string; label: string; press?: () => Promise<void>; href?: string },
+        extra?: RenderElement,
       ) => {
-        if (!count) return []
-        const at = kind === 'file' ? c.id : `${kind === 'link' ? 'links' : 'index'}:${c.id}`
-        const word = kind === 'file' ? 'files' : kind === 'link' ? 'links' : 'index'
+        if (!count && !extra) return []
+        const at = kind === 'file' ? c.id : `${kind === 'link' ? 'links' : kind === 'btw' ? 'btw' : 'index'}:${c.id}`
+        const word = kind === 'file' ? 'files' : kind === 'link' ? 'links' : kind === 'btw' ? 'btw' : 'index'
+        const heading = kind === 'file' ? 'Files' : kind === 'link' ? 'Links' : kind === 'btw' ? 'Btw' : 'Index'
         const shown = !!fileOpen[at]
         const page = listPage(count, filePage[at])
         const rows = [
           <Box key={`${word}row:${c.id}`} flexDirection="row">
             <Text>  </Text>
-            <Button
-              key={`${word}:${c.id}`}
-              label={`${shown ? 'Fold' : 'Unfold'} the ${word} of ${c.tag}`}
-              plain
-              onPress={async () => {
-                await update($, filesOpen, old => ({ ...old, [at]: !old[at] }))
-              }}
-            >
-              <Text dimColor bold>
-                {shown ? '▾' : '▸'} {kind === 'file' ? 'Files' : kind === 'link' ? 'Links' : 'Index'} ({count})
-              </Text>
-            </Button>
+            {count ? (
+              <Button
+                key={`${word}:${c.id}`}
+                label={`${shown ? 'Fold' : 'Unfold'} the ${word} of ${c.tag}`}
+                plain
+                onPress={async () => {
+                  await update($, filesOpen, old => ({ ...old, [at]: !old[at] }))
+                }}
+              >
+                <Text dimColor bold>
+                  {shown ? '▾' : '▸'} {heading} ({count})
+                </Text>
+              </Button>
+            ) : (
+              <Text dimColor bold>  {heading} (0)</Text>
+            )}
+            {extra ?? null}
           </Box>,
         ]
-        if (!shown) return rows
+        if (!shown || !count) return rows
         for (let i = page.start; i < page.end; i++) {
           // One row each: the name gives way last, the dim part first.
           const it = entry(i)
@@ -474,7 +552,19 @@ export const register: Register = (on, options) => {
       }
       const cardFiles = fileMap[c.id] ?? []
       const cardLinks = linkMap[c.id] ?? []
-      return (
+      // Kind, status, tool, time and figures, on as many lines as the width asks for.
+      const info = wrapParts<{ text: string; color?: string; plain?: boolean }>(
+        [
+          ...(c.model && !inTitle ? [{ text: c.model, color: c.color }] : []),
+          { text: c.kind },
+          // Two-tone keeps the status word plain: the only colors are the cards'.
+          palette === 'two-tone' ? { text: label.word, plain: true } : { text: label.word, color: label.color },
+          ...(c.tool ? c.tool.split(' · ').map(text => ({ text, color: c.color })) : []),
+          ...[c.time, ...(c.extra ?? [])].flatMap(part => part.split(' · ')).map(text => ({ text })),
+        ],
+        width - 2,
+      )
+      const element = (
         <Box flexDirection="column" marginTop={1}>
           {/* A row Box, not a Text: a Button cannot sit inside a Text. */}
           <Box flexDirection="row">
@@ -485,25 +575,37 @@ export const register: Register = (on, options) => {
             {model ? <Text color={c.color}>{model}</Text> : null}
             <Text color={c.color}> {rule(width - 4 - [...title].length - [...model].length)}</Text>
           </Box>
-          <Text wrap="truncate-end">
-            <Text dimColor>  {c.kind} · </Text>
-            {/* Two-tone keeps the status word plain: the only colors are the cards'. */}
-            {palette === 'two-tone' ? <Text>{label.word}</Text> : <Text color={label.color}>{label.word}</Text>}
-            {c.tool ? <Text color={c.color}> · {c.tool}</Text> : null}
-            <Text dimColor>
-              {' '}· {c.time}{c.extra ? ` · ${c.extra}` : ''}
+          {info.map((line, n) => (
+            <Text key={`info:${c.id}:${n}`} wrap="truncate-end">
+              {'  '}
+              {line.map((part, i) => (
+                <Text key={`part:${i}`}>
+                  {i ? <Text dimColor> · </Text> : null}
+                  <Text color={part.color} dimColor={!part.color && !part.plain}>{part.text}</Text>
+                </Text>
+              ))}
             </Text>
-          </Text>
+          ))}
           {c.activity ? (
             <Text wrap="truncate-end" dimColor italic>
               {'  › '}
               {c.activity}
             </Text>
           ) : null}
-          {fold('anchor', c.id === 'main' ? anchors.length : 0, i => ({ name: `⚓ ${anchors[i]!.title}`, dim: '', label: `Jump to ${anchors[i]!.title}`, press: jump(anchors[i]!.id) }))}
+          {c.id === 'main' && show.btw
+            ? fold(
+                'btw',
+                asked.length,
+                i => ({ name: asked[i]!.question, dim: asked[i]!.answer === undefined ? 'waiting' : '', label: `Read the answer to ${asked[i]!.question}`, press: showBtw(asked[i]!) }),
+                <Button key="btw:ask" label="Ask a side question with /btw" plain onPress={askAside}>
+                  <Text color={c.color}> · ask aside</Text>
+                </Button>,
+              )
+            : null}
+          {fold('anchor', c.id === 'main' ? anchors.length : 0, i => ({ name: `⚓ ${anchors[i]!.title}`, dim: '', label: `Jump to ${anchors[i]!.title}`, press: jump(anchors[i]!) }))}
           {fold('file', cardFiles.length, i => {
             const { name, dir } = fileLabel(cardFiles[i]!.path)
-            return { name, dim: dir, label: `Preview ${name}`, press: showFile(cardFiles[i]!.path) }
+            return { name, dim: dir, label: `${opensInApp(cardFiles[i]!.path) ? 'Open' : 'Preview'} ${name}`, press: showFile(cardFiles[i]!.path) }
           })}
           {fold('link', cardLinks.length, i => {
             const { text, host } = linkText(cardLinks[i]!)
@@ -522,22 +624,46 @@ export const register: Register = (on, options) => {
           </Text>
         </Box>
       )
+      // CARD_ROWS already counts one info line.
+      return { element, wrapped: info.length - 1 }
     }
 
-    // A press on a file reads it and shows it over the whole window; Esc closes it.
+    // A press on a file reads it and shows it over the whole window (Esc closes it); a PDF or an image opens in its app.
     const showFile = (path: string) => async () => {
+      if (opensInApp(path)) return openFile($, path)
       const text = await $.fs.read(path).catch(() => undefined)
       if (typeof text !== 'string') return void (await $.ui.toast(`Cannot open ${fileLabel(path).name}: it is gone or too large.`))
-      await update($, preview, () => ({ path, text: drawable(text) }))
+      await showPreview({ path, text: drawable(text) }, fileLabel(path).name)
+    }
+
+    const showPreview = async (shown: Preview, title: string) => {
+      await update($, preview, () => shown)
       // A preview still open (left with Esc, now a tab) would only be retitled, never shown whole again: closed first.
       if ((await $.ui.panes()).some(pane => pane.id === PREVIEW)) await $.ui.close({ id: PREVIEW })
-      await $.ui.open({ id: PREVIEW, title: fileLabel(path).name, placement: 'full', focus: true, closeOnEscape: true })
+      await $.ui.open({ id: PREVIEW, title, placement: 'full', focus: true, closeOnEscape: true })
+    }
+
+    // A press on a side question shows it with its answer.
+    const showBtw = (entry: BtwEntry) => async () => {
+      await showPreview({ path: entry.question, text: drawable(entry.answer ?? ''), from: 'btw' }, 'btw')
+    }
+
+    // «ask aside» puts `/btw ` in the prompt box, to type the question after it.
+    const askAside = async () => {
+      const filled = await $.prompt.fill({ text: '/btw ' })
+      if (!filled.isFilled) await $.ui.toast('Type /btw and your question at the prompt.')
     }
 
     // A press on an index entry scrolls the chat to the reply it lies in: allowed because the person pressed.
-    const jump = (id: string) => async () => {
-      const moved = await $.ui.scroll({ to: { requestId: id }, block: 'start' })
-      if (moved.deny) await $.ui.toast(`Cannot jump there: ${moved.deny}`)
+    // When the chat no longer holds that reply (after a summary), the part the anchor marks shows in the preview,
+    // read from the transcript.
+    const jump = (entry: AnchorEntry) => async () => {
+      const gone = entry.at < (await read($, compactedAt))
+      const moved = gone ? { deny: 'the reply is no longer in the chat' } : await $.ui.scroll({ to: { requestId: entry.id }, block: 'start' })
+      if (!moved.deny) return
+      const section = await anchoredSection($, entry.title).catch(() => undefined)
+      if (section === undefined) return void (await $.ui.toast(`Cannot jump there: ${moved.deny}`))
+      await showPreview({ path: entry.title, text: drawable(section), from: 'transcript' }, `\u2693 ${entry.title}`)
     }
 
     const view = (agentId?: string) => async () => {
@@ -545,6 +671,80 @@ export const register: Register = (on, options) => {
       const shown = await $.ui.view(agentId ? { agentId } : {})
       if (shown.deny) await $.ui.toast(`Cannot open: ${shown.deny}`)
     }
+
+    const mainCard = card({
+            key: 'agent:main',
+            id: 'main',
+            title: `${session.status === 'running' ? '●' : '◌'} Main session`,
+            kind: 'main',
+            status: session.status,
+            time: session.startedAt ? elapsed((session.status === 'running' ? now : (session.endedAt ?? now)) - session.startedAt) : '—',
+            extra: [
+              show.cache ? cacheLeft(sessionData.cacheUntil, now) : '',
+              sessionUsd ? `${spend(undefined, sessionUsd)} total` : '',
+            ].filter(Boolean),
+            model: show.model ? modelName(sessionData.model) : undefined,
+            context: show.context ? sessionData.context : undefined,
+            tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
+            tag: 'main',
+            color: mainHue,
+            open: view(),
+          })
+    const cards = entries.map(entry =>
+            'group' in entry ? { wrapped: 0, element: (
+              <Box key={`group:${entry.group}`} marginTop={1}>
+                <Button
+                  label={`${entry.open ? 'Fold' : 'Unfold'} ${GROUP_TITLE[entry.group].toLowerCase()} agents`}
+                  plain
+                  onPress={async () => {
+                    await update($, open, old => ({ ...old, [entry.group]: !old[entry.group] }))
+                  }}
+                >
+                  <Text dimColor bold>
+                    {entry.open ? '▾' : '▸'} {GROUP_TITLE[entry.group]} ({entry.count})
+                  </Text>
+                </Button>
+              </Box>
+            ) } : (
+            card({
+              key: `agent:${entry.row.id}`,
+              id: entry.row.id,
+              title: `${entry.row.parentId ? '↳ ' : ''}${LABEL[entry.row.status].icon} ${entry.row.description}`,
+              kind: entry.row.teammate ? 'teammate' : 'subagent',
+              status: entry.row.status,
+              time: elapsed((entry.row.endedAt ?? now) - entry.row.startedAt),
+              extra: [
+                show.cache && !FINISHED.has(entry.row.status) ? cacheLeft(entry.row.cacheUntil, now) : '',
+                spend(entry.row.tokens, entry.row.usd),
+                entry.row.name ? entry.row.type : '',
+              ].filter(Boolean),
+              model: show.model
+                ? modelName(entry.row.model, entry.row.effort)
+                : undefined,
+              activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
+              context: show.context ? entry.row.context : undefined,
+              tool: show.tools ? toolLine(toolMap[entry.row.id], now, !FINISHED.has(entry.row.status)) : undefined,
+              tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
+              color: colorOf(entry.row, palette),
+              open: view(entry.row.id),
+            })
+            ),
+          )
+    const heights = [
+      ...(usage.length ? [limitsHeight(usage)] : []),
+      CARD_ROWS + fileRows('main') + mainCard.wrapped,
+      ...entries.map((entry, i) => heightOf(show.activity, fileRows)(entry) + cards[i]!.wrapped),
+    ]
+    drawnHeights = heights
+    const bodyRows = e.props.scroll.bodyRows
+    // Clamped again here: the list may have shrunk since the last scroll.
+    const first = Math.min(await read($, skip), lastStart(heights, bodyRows))
+    const fit = fitting(heights, first, bodyRows)
+    const below = Math.max(0, heights.length - first - fit)
+    const head = `${active} active${idle ? ` · ${idle} inactive` : ''} · ${closed} finished`
+    const counts = `${first ? ` · ↑ ${first}` : ''}${below ? ` · ↓ ${below} more` : ''}`
+    // On the count line, so it takes no row of its own; left out where the line has no room for it.
+    const showStar = starHint && !(await read($, starred)) && [...head, ...counts].length + 17 <= width
 
     return (
       <Box flexDirection="column">
@@ -589,73 +789,8 @@ export const register: Register = (on, options) => {
                 </Box>,
               ]
             : []),
-          card({
-            key: 'agent:main',
-            id: 'main',
-            title: `${session.status === 'running' ? '●' : '◌'} Main session`,
-            kind: 'main',
-            status: session.status,
-            time: session.startedAt ? elapsed((session.status === 'running' ? now : (session.endedAt ?? now)) - session.startedAt) : '—',
-            // Cache first, then the total: a narrow pane cuts the end.
-            extra: [
-              show.cache ? cacheLeft(sessionData.cacheUntil, now) : '',
-              show.advisor ? advisorCalls(advisorMap.main) : '',
-              sessionUsd ? `${spend(undefined, sessionUsd)} total` : '',
-            ]
-              .filter(Boolean)
-              .join(' · '),
-            model: show.model ? withAdvisor(modelName(sessionData.model), show.advisor ? sessionData.advisor : undefined) : undefined,
-            context: show.context ? sessionData.context : undefined,
-            tool: show.tools ? toolLine(toolMap.main, now, session.status === 'running') : undefined,
-            tag: 'main',
-            color: mainHue,
-            open: view(),
-          }),
-          ...entries.map(entry =>
-            'group' in entry ? (
-              <Box key={`group:${entry.group}`} marginTop={1}>
-                <Button
-                  label={`${entry.open ? 'Fold' : 'Unfold'} ${GROUP_TITLE[entry.group].toLowerCase()} agents`}
-                  plain
-                  onPress={async () => {
-                    await update($, open, old => ({ ...old, [entry.group]: !old[entry.group] }))
-                  }}
-                >
-                  <Text dimColor bold>
-                    {entry.open ? '▾' : '▸'} {GROUP_TITLE[entry.group]} ({entry.count})
-                  </Text>
-                </Button>
-              </Box>
-            ) : (
-            card({
-              key: `agent:${entry.row.id}`,
-              id: entry.row.id,
-              title: `${entry.row.parentId ? '↳ ' : ''}${LABEL[entry.row.status].icon} ${entry.row.description}`,
-              kind: entry.row.teammate ? 'teammate' : 'subagent',
-              status: entry.row.status,
-              time: elapsed((entry.row.endedAt ?? now) - entry.row.startedAt),
-              // Cache and tokens before the type: a narrow pane cuts the end of the line.
-              extra: [
-                show.cache && !FINISHED.has(entry.row.status) ? cacheLeft(entry.row.cacheUntil, now) : '',
-                show.advisor ? advisorCalls(advisorMap[entry.row.id]) : '',
-                spend(entry.row.tokens, entry.row.usd),
-                entry.row.name ? entry.row.type : '',
-              ]
-                .filter(Boolean)
-                .join(' · '),
-              // An agent shows the advisor once it has consulted it.
-              model: show.model
-                ? withAdvisor(modelName(entry.row.model, entry.row.effort), show.advisor && advisorMap[entry.row.id] ? (sessionData.advisor ?? 'advisor') : undefined)
-                : undefined,
-              activity: show.activity && showsActivity(entry.row) ? entry.row.activity : undefined,
-              context: show.context ? entry.row.context : undefined,
-              tool: show.tools ? toolLine(toolMap[entry.row.id], now, !FINISHED.has(entry.row.status)) : undefined,
-              tag: entry.row.name ? `@${entry.row.name}` : entry.row.type,
-              color: colorOf(entry.row, palette),
-              open: view(entry.row.id),
-            })
-            ),
-          ),
+          mainCard.element,
+          ...cards.map(card => card.element),
         ].slice(first, first + fit)}
       </Box>
     )
@@ -677,15 +812,15 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
-          <Text dimColor>{clip(shown.path, width - 9)} </Text>
+          <Text dimColor>{clip(shown.from === 'transcript' ? `\u2693 ${shown.path} · from the transcript` : shown.from === 'btw' ? `btw · ${shown.path}` : shown.path, width - 9)} </Text>
           <Button key="close" label="Close the preview" role="dismiss" plain onPress={() => $.ui.close({ id: PREVIEW })}>
             <Text bold>[close]</Text>
           </Button>
         </Box>
         <Box marginTop={1} flexDirection="column">
           {!shown.text ? (
-            <Text dimColor>The file is empty.</Text>
-          ) : isMarkdown(shown.path) ? (
+            <Text dimColor>{shown.from === 'transcript' ? 'Nothing follows this anchor.' : shown.from === 'btw' ? 'No answer yet.' : 'The file is empty.'}</Text>
+          ) : shown.from || isMarkdown(shown.path) ? (
             <Markdown text={shown.text} />
           ) : (
             <Code source={shown.text} path={shown.path} />

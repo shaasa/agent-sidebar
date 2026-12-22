@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files and links (web pages and local files) each one gave, with a file preview, plus an index of the chat that jumps to each marked part of a reply",
   "author": {
     "name": "shaasa",
@@ -88,16 +88,10 @@
       "description": "Color of the main card and of the plan usage bars: orange, blue, teal, green, yellow, purple, pink, gray, white, or a hex color such as #7aa2f7. Empty keeps the palette's.",
       "default": ""
     },
-    "advisor": {
-      "type": "boolean",
-      "title": "Advisor",
-      "description": "Show the advisor model after the main model, and how many times each agent consulted it.",
-      "default": true
-    },
     "files": {
       "type": "string",
       "title": "Files",
-      "description": "Which files each card lists, from those its agent wrote or edited; a press shows one, markdown formatted. all, markdown, off, or extensions such as md, txt, html.",
+      "description": "Which files each card lists, from those its agent wrote, edited or named by path in a reply; a press shows one, markdown formatted. all, markdown, off, or extensions such as md, txt, html.",
       "default": "all"
     },
     "links": {
@@ -110,6 +104,12 @@
       "type": "boolean",
       "title": "Chat index",
       "description": "Ask Claude to mark with ⚓ the parts of its replies worth finding again (choices, lists of problems, decisions), list them on the main card, and scroll the chat to one when pressed.",
+      "default": true
+    },
+    "btw": {
+      "type": "boolean",
+      "title": "Side questions",
+      "description": "List on the main card the side questions asked with /btw, with their answers to read again, and an «ask aside» button that starts one.",
       "default": true
     },
     "open_at_start": {

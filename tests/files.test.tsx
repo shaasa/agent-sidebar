@@ -140,6 +140,81 @@ test('the index folds open on the main card, one pressable entry per anchor', as
   await ui.unmount()
 })
 
+test('an entry older than the last summary shows its part from the transcript, read in pieces', async ($, on) => {
+  on('state.get', ($, e, next) =>
+    e.key === 'index' ? { value: { value: [{ id: 'msg-1', title: 'Decisione', at: 1 }], version: 1 } }
+    : e.key === 'compactedAt' ? { value: { value: 5, version: 1 } }
+    : next(e),
+  )
+  let scrolled = false
+  on('ui.scroll', () => {
+    scrolled = true
+    return {}
+  })
+  on('session.info', () => ({ value: { transcriptPath: '/t/s.jsonl' } }))
+  on('ui.toast', () => ({ value: undefined }))
+  // A file past one piece: the first read ends inside the matching line, the second starts at that line.
+  const first = JSON.stringify({ type: 'user', message: { content: 'perché' } }) + '\n'
+  const match = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Intro\n⚓ Decisione\nUsiamo **A**' }] } }) + '\n'
+  const firstBytes = new TextEncoder().encode(first).length
+  on('fs.stat', () => ({ value: { kind: 'file', size: 4_000_000 + firstBytes, mtimeMs: 0, isLink: false } }))
+  const reads: number[] = []
+  on('fs.read', (_, e) => {
+    const offset = e.offset ?? 0
+    reads.push(offset)
+    return { value: offset === 0 ? first + match.slice(0, 20) : match }
+  })
+  on('ui.panes', () => ({ value: [] }))
+  let opened: unknown
+  on('ui.open', (_, e) => {
+    opened = e
+    return { value: { isPlaced: true } }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'index:main' })
+  await ui.press({ key: 'anchor:main:0' })
+  expect(scrolled).toBe(false)
+  expect(reads).toEqual([0, firstBytes])
+  expect(JSON.stringify(opened)).toContain('"placement":"full"')
+  await ui.unmount()
+  const shown = await $.ui.mount({ plugin: 'agent-sidebar', component: 'Pane', requestId: 'preview', props: { ...PANE.props, title: 'p', placement: 'full' }, surface: 'terminal' })
+  expect((await shown.find({ type: 'Text', text: /from the transcript/ }))?.text).toContain('⚓ Decisione · from the transcript')
+  expect(JSON.stringify(await shown.find({ type: 'Markdown' }))).toContain('Usiamo **A**')
+  await shown.unmount()
+})
+
+test('a /btw question is kept with the answer its fork reports, and reads again in the preview', async ($, on) => {
+  on('clock.now', () => ({ value: 1000 }))
+  on('command.run', () => ({ text: '\u2442 forked cos-il-remo (b124)' }))
+  on('agent.spawn', () => ({ model: 'm', agentId: 'fork-1' }))
+  on('agent.report', () => ({ text: 'Un remo.' }))
+  on('ui.panes', () => ({ value: [] }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  let filled = ''
+  on('prompt.fill', (_, e) => {
+    filled = e.text
+    return { isFilled: true }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Btw \(0\)/ }))?.text).toContain('Btw (0)')
+  await ui.press({ key: 'btw:ask' })
+  expect(filled).toBe('/btw ')
+  await ui.unmount()
+
+  await $.command.run({ command: 'btw', args: "cos'è il remo kepler" } as never)
+  await $.agent.spawn({ tool_use_id: '', prompt: "cos'è il remo kepler", description: 'x', subagentType: 'fork', fork: true, background: true, parentModel: 'm' } as never)
+  await $.agent.report({ agentId: 'fork-1', subagentType: 'fork', status: 'completed', text: 'Un remo.' } as never)
+
+  const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await again.press({ key: 'btw:main' })
+  await again.press({ key: 'btw:main:0' })
+  await again.unmount()
+  const shown = await $.ui.mount({ plugin: 'agent-sidebar', component: 'Pane', requestId: 'preview', props: { ...PANE.props, title: 'p', placement: 'full' }, surface: 'terminal' })
+  expect((await shown.find({ type: 'Text', text: /btw · / }))?.text).toContain("btw · cos'è il remo kepler")
+  expect(JSON.stringify(await shown.find({ type: 'Markdown' }))).toContain('Un remo.')
+  await shown.unmount()
+})
+
 test('the main model is asked for anchors', async ($, on) => {
   on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'hi', scope: 'shared' }] }))
   const composed = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] })
@@ -211,5 +286,39 @@ test('without gh the star opens the repository page, and stays', async ($, on) =
   expect(runs[1]).toEqual(['open', 'https://github.com/shaasa/agent-sidebar'])
   expect(said).toContain('page just opened')
   expect(await ui.find({ type: 'Text', text: /★ star/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a file a reply names by path goes on the card when it exists; a written one keeps its place', async ($, on) => {
+  on('tool.call', () => ({ result: {} }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('session.cwd', () => ({ value: '/w' }))
+  on('env.get', () => ({ value: '/Users/bea' }))
+  on('fs.stat', (_, e) => {
+    if (!['/w/docs/a.md', '/Users/bea/r.pdf', '/w/plan.md'].includes(e.path)) {
+      if (e.path === '/w/docs') return { value: { kind: 'dir' as const, size: 0, mtimeMs: 1, isLink: false } }
+      throw new Error('fs.stat failed: ENOENT')
+    }
+    return { value: { kind: 'file' as const, size: 1, mtimeMs: 1, isLink: false } }
+  })
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: 'See docs/a.md, ~/r.pdf, /w/plan.md, ./docs and gone/b.md; also docs/a.md:12', toolUses: [], stopReason: 'end_turn' as const, usage: null }
+  })
+  await $.tool.call({ tool: 'Write', file_path: '/w/plan.md', content: '' })
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'm', messageCount: 1 })) void _
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Files \(3\)/ }))?.text).toContain('Files (3)')
+  await ui.press({ key: 'files:main' })
+  const names = (await ui.findAll({ type: 'Text', text: /^(a\.md|r\.pdf|plan\.md)$/ })).map(found => found.text)
+  expect(names).toEqual(['r.pdf', 'a.md', 'plan.md'])
+  await ui.unmount()
+})
+
+test('a narrow pane wraps the main card info, and the model moves under the title', async ($, on) => {
+  const values: Record<string, unknown> = { session: { model: 'claude-opus-5-5', cacheUntil: 250_000 }, total: 1.2 }
+  on('state.get', ($, e, next) => (e.key in values ? { value: { value: values[e.key], version: 1 } } : next(e)))
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 24 }, surface: 'terminal' })
+  for (const text of [/opus 5\.5/, /cache 4m 10s/, /\$1\.20 total/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
   await ui.unmount()
 })

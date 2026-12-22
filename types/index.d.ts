@@ -27,9 +27,9 @@ export type ToolState = { calls: number; running: { id: string; name: string; si
 
 // What the engine tells of the main session beside its status: context share (0 to 1), prompt cache
 // expiry, model, and the plan's usage windows ("5h", "7d") with their percentage used.
-export type MainInfo = { advisor?: string; context?: number; cacheUntil?: number; model?: string; limits?: { name: string; pct: number; resetsAt?: number }[] }
+export type MainInfo = { context?: number; cacheUntil?: number; model?: string; limits?: { name: string; pct: number; resetsAt?: number }[] }
 
-// A file an agent wrote or edited: its absolute path and when it last changed.
+// A file an agent wrote, edited or named in a reply: its absolute path and when it was last written, or first named.
 export type FileEntry = { path: string; at: number }
 
 // A web link a loop's reply gave: its address, the label the markdown gave it, when it last appeared.
@@ -39,13 +39,19 @@ export type LinkEntry = { url: string; label?: string; at: number }
 // transcript message it lies in (what a press scrolls to), when it was first seen.
 export type AnchorEntry = { id: string; title: string; at: number }
 
-// The file shown in the preview pane, its text already made drawable.
-export type Preview = { path: string; text: string }
+// The file shown in the preview pane, its text already made drawable. With `from`, it is no file: `transcript`, an
+// index title (`path`) and the part of the reply it marks, read back because the chat no longer holds it; `btw`,
+// a side question (`path`) and its answer.
+export type Preview = { path: string; text: string; from?: 'transcript' | 'btw' }
+
+// A side question asked with /btw: the question, the id of the fork that answers it (absent when none started),
+// the answer once there is one, when it was asked.
+export type BtwEntry = { id?: string; question: string; answer?: string; at: number }
 
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; advisor: Record<string, number>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; index: AnchorEntry[]; autoOpened: boolean; preview: Preview; starred: boolean }
+    'agent-sidebar': { rows: AgentRow[]; demo: AgentRow[]; tools: Record<string, ToolState>; session: MainInfo; now: number; main: MainState; total: number; skip: number; open: Record<'idle' | 'closed', boolean>; files: Record<string, FileEntry[]>; filesOpen: Record<string, boolean>; filesPage: Record<string, number>; links: Record<string, LinkEntry[]>; index: AnchorEntry[]; compactedAt: number; btw: BtwEntry[]; autoOpened: boolean; preview: Preview; starred: boolean }
   }
 }
