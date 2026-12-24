@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { AgentInfo } from 'claude-code'
 
-import { FINISHED, MAX_ANCHORS, MAX_BTW, askedBtw, forkedBtw, answeredBtw, printedBtw, anchoredSectionIn, sectionOf, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, mainColor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, pathsIn, absolutePath, linkText, filePathOf, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend, wrapParts } from '../hooks/logic'
+import { FINISHED, MAX_ANCHORS, MAX_BTW, askedBtw, answeredBtw, anchoredSectionIn, sectionOf, anchorsIn, recordAnchors, stripAnchors, MAIN_COLORS, PALETTE, mainColor, SUBAGENT_COLOR, TEAMMATE_COLOR, activityOf, contextBar, contextOf, demoRows, demoTools, isDemo, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, toolEnded, toolLine, toolName, toolStarted, withDemo, cacheLeft, cacheUntil, clip, colorOf, elapsed, fitting, heightOf, items, drawable, linksIn, pathsIn, absolutePath, linkText, filePathOf, recordLinks, fileFilter, fileLabel, listHeight, listPage, LIST_PAGE, isMarkdown, recordFile, MAX_FILES, PREVIEW_CHARS, justFinished, lastStart, merge, modelName, rule, scrolled, spend, wrapParts } from '../hooks/logic'
 
 // Only the fields merge reads: the rest of AgentInfo is not needed here.
 const agent = (id: string, status: AgentInfo['status'], parentId?: string, kind: AgentInfo['kind'] = 'local_agent') =>
@@ -375,24 +375,6 @@ test('a transcript line gives the section only for a main-session reply with tha
   expect(anchoredSectionIn(reply({}), 'Altro')).toBeUndefined()
 })
 
-test('a side question waits, takes its fork, then its answer; other agents change nothing', () => {
-  const asked = askedBtw([], '  cos\'è il remo kepler ', 5)
-  expect(asked).toEqual([{ question: "cos'è il remo kepler", at: 5 }])
-  expect(forkedBtw(asked, 'altro', 'f1')).toBeUndefined()
-  const forked = forkedBtw(asked, "cos'è il remo kepler", 'f1')!
-  expect(forked[0]!.id).toBe('f1')
-  expect(answeredBtw(forked, 'other', 'x')).toBeUndefined()
-  expect(answeredBtw(forked, 'f1', 'Un remo.')![0]!.answer).toBe('Un remo.')
-  expect(askedBtw(Array.from({ length: MAX_BTW }, (_, i) => ({ question: `q${i}`, at: i })), 'new', 99).length).toBe(MAX_BTW)
-})
-
-test('with no fork, the printed output answers the waiting question, when there is one', () => {
-  const asked = askedBtw([], 'q', 1)
-  expect(printedBtw(asked, 'q', '  ')).toBeUndefined()
-  expect(printedBtw(asked, 'q', 'Risposta')![0]!.answer).toBe('Risposta')
-  expect(printedBtw(asked, 'altra', 'Risposta')).toBeUndefined()
-})
-
 test('info parts wrap to the width, a part wider than it alone on its line', () => {
   const parts = ['main', 'running', 'cache 4m 12s', '~$1.20 total'].map(text => ({ text }))
   expect(wrapParts(parts, 16).map(line => line.map(part => part.text))).toEqual([['main', 'running'], ['cache 4m 12s'], ['~$1.20 total']])
@@ -402,4 +384,9 @@ test('info parts wrap to the width, a part wider than it alone on its line', () 
 
 test('a scroll before anything is drawn stays at the top', () => {
   expect(scrolled(2, 3, [], 40)).toBe(0)
+})
+
+test('an answer goes to its own question, the others wait', () => {
+  const list = askedBtw(askedBtw([], 'a', 1), 'a', 2)
+  expect(answeredBtw(list, 'a', 1, 'yes').map(entry => entry.answer)).toEqual([undefined, 'yes'])
 })

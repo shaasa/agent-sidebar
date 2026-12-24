@@ -46,7 +46,7 @@ export type Preview = { path: string; text: string; from?: 'transcript' | 'btw' 
 
 // A side question asked with /btw: the question, the id of the fork that answers it (absent when none started),
 // the answer once there is one, when it was asked.
-export type BtwEntry = { id?: string; question: string; answer?: string; at: number }
+export type BtwEntry = { question: string; answer?: string; at: number }
 
 export type MainState = { status: 'running' | 'idle'; startedAt: number; endedAt?: number }
 

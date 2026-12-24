@@ -527,9 +527,8 @@ export const demoLinks = (now: number): Record<string, LinkEntry[]> => ({
   ],
 })
 
-// Side questions asked with /btw, newest first. A question is kept with the fork that answers it, matched by its
-// prompt (what followed the command); the answer comes with the fork's report, or as the command's own output when
-// no fork started. Answers are cut past MAX_BTW_CHARS, and the oldest questions dropped past MAX_BTW.
+// Side questions asked with /aside, newest first, each with its answer once it comes.
+// Answers are cut past MAX_BTW_CHARS, and the oldest questions dropped past MAX_BTW.
 export const MAX_BTW = 50
 export const MAX_BTW_CHARS = 20_000
 const cut = (text: string): string => (text.length > MAX_BTW_CHARS ? `${text.slice(0, MAX_BTW_CHARS)}\n\n…` : text)
@@ -537,22 +536,8 @@ const cut = (text: string): string => (text.length > MAX_BTW_CHARS ? `${text.sli
 export const askedBtw = (list: BtwEntry[] | undefined, question: string, at: number): BtwEntry[] =>
   [{ question: question.trim(), at }, ...(list ?? [])].slice(0, MAX_BTW)
 
-// The newest question with that text and no fork yet takes the fork's id. Undefined when none waits for it.
-export const forkedBtw = (list: BtwEntry[], prompt: string, id: string): BtwEntry[] | undefined => {
-  const i = list.findIndex(entry => entry.id === undefined && entry.answer === undefined && entry.question === prompt.trim())
-  return i < 0 ? undefined : list.map((entry, j) => (j === i ? { ...entry, id } : entry))
-}
-
-// The fork's report answers its question; a report of another agent changes nothing.
-export const answeredBtw = (list: BtwEntry[], id: string, text: string): BtwEntry[] | undefined =>
-  list.some(entry => entry.id === id) ? list.map(entry => (entry.id === id ? { ...entry, answer: cut(text) } : entry)) : undefined
-
-// No fork started: the command's printed output, when it has any, is the answer of the newest question waiting.
-export const printedBtw = (list: BtwEntry[], question: string, text: string): BtwEntry[] | undefined => {
-  const i = list.findIndex(entry => entry.id === undefined && entry.answer === undefined && entry.question === question.trim())
-  return i < 0 || !text.trim() ? undefined : list.map((entry, j) => (j === i ? { ...entry, answer: cut(text.trim()) } : entry))
-}
-
+export const answeredBtw = (list: BtwEntry[], question: string, at: number, text: string): BtwEntry[] =>
+  list.map(entry => (entry.at === at && entry.question === question.trim() ? { ...entry, answer: cut(text) } : entry))
 
 // Packs the parts of a card's info into lines of at most `room` cells, ' · ' between those on one line.
 // A part wider than the room takes a line of its own, cut where it is drawn.

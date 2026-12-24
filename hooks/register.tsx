@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { AgentRow, AnchorEntry, BtwEntry, FileEntry, LinkEntry, MainInfo, Preview, ToolState } from '../types'
-import { INDEX_RULE, anchoredSectionIn, askedBtw, forkedBtw, answeredBtw, printedBtw, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, demoFiles, demoLinks, linksIn, pathsIn, absolutePath, opensInApp, linkText, filePathOf, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend, wrapParts } from './logic'
+import { INDEX_RULE, anchoredSectionIn, askedBtw, answeredBtw, anchorsIn, recordAnchors, stripAnchors, CARD_ROWS, FINISHED, MAIN_COLOR, cacheLeft, contextBar, demoFiles, demoLinks, linksIn, pathsIn, absolutePath, opensInApp, linkText, filePathOf, recordLinks, drawable, fileFilter, fileLabel, listHeight, listPage, isMarkdown, recordFile, mainColor, CONTEXT_CELLS, demoRows, demoTools, demoLimits, limitColor, limitsHeight, mainInfo, resetTime, isDemo, toolEnded, toolLine, toolStarted, withDemo, clip, colorOf, elapsed, fitting, groupOf, heightOf, items, justFinished, lastStart, merge, modelName, rule, scrolled, showsActivity, spend, wrapParts } from './logic'
 import type { Group, Palette } from './logic'
 
 const PANE = 'agents'
@@ -153,9 +153,24 @@ async function anchoredSection($: EngineInterface, title: string): Promise<strin
   return found
 }
 
+async function showPreview($: EngineInterface, shown: Preview, title: string) {
+  await update($, preview, () => shown)
+  // A preview still open (left with Esc, now a tab) would only be retitled, never shown whole again: closed first.
+  if ((await $.ui.panes()).some(pane => pane.id === PREVIEW)) await $.ui.close({ id: PREVIEW })
+  await $.ui.open({ id: PREVIEW, title, placement: 'full', focus: true, closeOnEscape: true })
+}
+
+// Asks the question to a fork of the conversation (same context, no tools), keeps the answer or why there is none, and shows it.
+async function answerAside($: EngineInterface, question: string, at: number) {
+  const reply = await $.model.fork({ prompt: `A side question, apart from the work: answer it briefly, without using tools.\n\n${question}` })
+  const text = reply.isAnswered ? stripAnchors(reply.text) : `No answer: ${reply.reason}.`
+  await update($, btw, old => answeredBtw(old, question, at, text), { lasts: 'transcript' })
+  await showPreview($, { path: question, text: drawable(text), from: 'btw' }, 'aside')
+}
+
 // The rows each card's index, files and links take ('main' for the main card), as the pane draws them.
-async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean, withIndex: boolean, withBtw: boolean): Promise<(id: string) => number> {
-  const asked = withBtw ? await read($, btw) : []
+async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boolean, withIndex: boolean, withAside: boolean): Promise<(id: string) => number> {
+  const asked = withAside ? await read($, btw) : []
   const fileMap = withFiles ? await read($, files) : {}
   const linkMap = withLinks ? await read($, links) : {}
   const anchors = withIndex ? await read($, index) : []
@@ -163,12 +178,15 @@ async function fileRowsOf($: EngineInterface, withFiles: boolean, withLinks: boo
   const pages = await read($, pageOf)
   const l = `links:`
   const x = `index:`
-  // The Btw line shows even with no question yet: it holds the button that asks one.
-  return id =>
-    (id === 'main' && withBtw ? Math.max(1, listHeight(asked.length, !!opened['btw:' + id], pages['btw:' + id])) : 0) +
+  // A blank line sets any lists apart.
+  return id => {
+    const n =
+    (id === 'main' ? listHeight(asked.length, !!opened['btw:' + id], pages['btw:' + id]) : 0) +
     (id === 'main' ? listHeight(anchors.length, !!opened[x + id], pages[x + id]) : 0) +
     listHeight(fileMap[id]?.length ?? 0, !!opened[id], pages[id]) +
     listHeight(linkMap[id]?.length ?? 0, !!opened[l + id], pages[l + id])
+    return n ? n + 1 : 0
+  }
 }
 
 export const register: Register = (on, options) => {
@@ -188,6 +206,8 @@ export const register: Register = (on, options) => {
     links: options.links !== false,
     index: options.index !== false,
     btw: options.btw !== false,
+    // The button asks with /aside, which keeps the answers, in place of Claude Code's /btw.
+    aside: options.btw !== false && options.btw_memory === true,
   }
   const starHint = options.star_hint !== false
   // Open the pane as the session starts, not only when the first agent appears.
@@ -199,6 +219,12 @@ export const register: Register = (on, options) => {
 
 
   on('session.start', async ($, e, next) => {
+    if (show.aside) {
+      // Refused when another command holds the name: the pane still starts.
+      await $.command
+        .register({ name: 'aside', description: 'Asks a side question and keeps the answer on the agents pane', argumentHint: '<question>', immediate: true })
+        .catch(() => undefined)
+    }
     await $.command.register({
       name: 'agent-sidebar',
       description: 'Opens the side pane with the agents of this session',
@@ -263,37 +289,16 @@ export const register: Register = (on, options) => {
     return started
   })
 
-  if (show.btw) {
-    // A /btw typed by the person: its question goes in the list. The answer comes with the fork that answers it,
-    // or as the command's printed output when no fork starts. Read only: the command runs as typed.
-    on('command.run', { command: 'btw' }, async ($, e, next) => {
+  if (show.aside) {
+    // /aside <question>: a side question the mod asks itself, so that it can keep the answer.
+    on('command.run', { command: 'aside' }, async ($, e) => {
       const question = e.args.trim()
-      if (question) {
-        const now = await $.clock.now()
-        await update($, btw, old => askedBtw(old, question, now), { lasts: 'transcript' }).catch(() => undefined)
-      }
-      const done = await next(e)
-      if (question && typeof done.text === 'string' && !done.text.startsWith('\u2442')) {
-        await update($, btw, old => printedBtw(old, question, done.text ?? '') ?? old, { lasts: 'transcript' }).catch(() => undefined)
-      }
-      return done
-    })
-    // A fork no tool call starts, its prompt a waiting question: the fork that answers it.
-    on('agent.spawn', async ($, e, next) => {
-      const spawned = await next(e)
-      if (e.fork && !e.tool_use_id && 'agentId' in spawned && spawned.agentId) {
-        const id = spawned.agentId
-        const list = await read($, btw)
-        if (forkedBtw(list, e.prompt, id)) await update($, btw, old => forkedBtw(old, e.prompt, id) ?? old, { lasts: 'transcript' }).catch(() => undefined)
-      }
-      return spawned
-    })
-    // That fork's report is the answer. Read only: the report reaches the chat as before.
-    on('agent.report', async ($, e, next) => {
-      const done = await next(e)
-      const list = await read($, btw)
-      if (answeredBtw(list, e.agentId, e.text)) await update($, btw, old => answeredBtw(old, e.agentId, e.text) ?? old, { lasts: 'transcript' }).catch(() => undefined)
-      return done
+      if (!question) return { text: 'Usage: /aside <question>' }
+      const at = await $.clock.now()
+      await update($, btw, old => askedBtw(old, question, at), { lasts: 'transcript' })
+      // Asked from a timer: the prompt is free again while the answer is on its way.
+      $.clock.after(0, () => void answerAside($, question, at).catch(() => undefined))
+      return { text: 'Asked aside: the answer opens when it is ready.' }
     })
   }
 
@@ -439,10 +444,10 @@ export const register: Register = (on, options) => {
     const fileMap = keepFile ? await read($, files) : {}
     const linkMap = show.links ? await read($, links) : {}
     const anchors = show.index ? await read($, index) : []
-    const asked = show.btw ? await read($, btw) : []
+    const asked = show.aside ? await read($, btw) : []
     const fileOpen = await read($, filesOpen)
     const filePage = await read($, pageOf)
-    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index, show.btw)
+    const fileRows = await fileRowsOf($, !!keepFile, show.links, show.index, show.aside)
     const closed = list.filter(row => groupOf(row) === 'closed').length
     const idle = list.filter(row => groupOf(row) === 'idle').length
     const active = list.length - closed - idle
@@ -476,37 +481,31 @@ export const register: Register = (on, options) => {
         kind: 'file' | 'link' | 'anchor' | 'btw',
         count: number,
         entry: (i: number) => { name: string; dim: string; label: string; press?: () => Promise<void>; href?: string },
-        extra?: RenderElement,
       ) => {
-        if (!count && !extra) return []
+        if (!count) return []
         const at = kind === 'file' ? c.id : `${kind === 'link' ? 'links' : kind === 'btw' ? 'btw' : 'index'}:${c.id}`
         const word = kind === 'file' ? 'files' : kind === 'link' ? 'links' : kind === 'btw' ? 'btw' : 'index'
-        const heading = kind === 'file' ? 'Files' : kind === 'link' ? 'Links' : kind === 'btw' ? 'Btw' : 'Index'
+        const heading = kind === 'file' ? 'Files' : kind === 'link' ? 'Links' : kind === 'btw' ? 'Side questions' : 'Index'
         const shown = !!fileOpen[at]
         const page = listPage(count, filePage[at])
         const rows = [
           <Box key={`${word}row:${c.id}`} flexDirection="row">
             <Text>  </Text>
-            {count ? (
-              <Button
-                key={`${word}:${c.id}`}
-                label={`${shown ? 'Fold' : 'Unfold'} the ${word} of ${c.tag}`}
-                plain
-                onPress={async () => {
-                  await update($, filesOpen, old => ({ ...old, [at]: !old[at] }))
-                }}
-              >
-                <Text dimColor bold>
-                  {shown ? '▾' : '▸'} {heading} ({count})
-                </Text>
-              </Button>
-            ) : (
-              <Text dimColor bold>  {heading} (0)</Text>
-            )}
-            {extra ?? null}
+            <Button
+              key={`${word}:${c.id}`}
+              label={`${shown ? 'Fold' : 'Unfold'} the ${word} of ${c.tag}`}
+              plain
+              onPress={async () => {
+                await update($, filesOpen, old => ({ ...old, [at]: !old[at] }))
+              }}
+            >
+              <Text dimColor bold>
+                {shown ? '▾' : '▸'} {heading} ({count})
+              </Text>
+            </Button>
           </Box>,
         ]
-        if (!shown || !count) return rows
+        if (!shown) return rows
         for (let i = page.start; i < page.end; i++) {
           // One row each: the name gives way last, the dim part first.
           const it = entry(i)
@@ -566,6 +565,24 @@ export const register: Register = (on, options) => {
         ],
         width - 2,
       )
+      // The side questions come last.
+      const lists = [
+      ...fold('anchor', c.id === 'main' ? anchors.length : 0, i => ({ name: `⚓ ${anchors[i]!.title}`, dim: '', label: `Jump to ${anchors[i]!.title}`, press: jump(anchors[i]!) })),
+      ...fold('file', cardFiles.length, i => {
+            const { name, dir } = fileLabel(cardFiles[i]!.path)
+            return { name, dim: dir, label: `${opensInApp(cardFiles[i]!.path) ? 'Open' : 'Preview'} ${name}`, press: showFile(cardFiles[i]!.path) }
+          }),
+      ...fold('link', cardLinks.length, i => {
+            const { text, host } = linkText(cardLinks[i]!)
+            const path = filePathOf(cardLinks[i]!.url)
+            return path === undefined ? { name: text, dim: host, label: text, href: cardLinks[i]!.url } : { name: text, dim: host, label: `Open ${text}`, press: () => openFile($, path) }
+          }),
+      ...(c.id === 'main' && show.btw
+        ? [
+            ...fold('btw', asked.length, i => ({ name: asked[i]!.question, dim: asked[i]!.answer === undefined ? 'waiting' : '', label: `Read the answer to ${asked[i]!.question}`, press: showBtw(asked[i]!) })),
+          ]
+        : []),
+      ]
       const element = (
         <Box flexDirection="column" marginTop={1}>
           {/* A row Box, not a Text: a Button cannot sit inside a Text. */}
@@ -594,26 +611,11 @@ export const register: Register = (on, options) => {
               {c.activity}
             </Text>
           ) : null}
-          {c.id === 'main' && show.btw
-            ? fold(
-                'btw',
-                asked.length,
-                i => ({ name: asked[i]!.question, dim: asked[i]!.answer === undefined ? 'waiting' : '', label: `Read the answer to ${asked[i]!.question}`, press: showBtw(asked[i]!) }),
-                <Button key="btw:ask" label="Ask a side question with /btw" plain onPress={askAside}>
-                  <Text color={c.color}> · ask aside</Text>
-                </Button>,
-              )
-            : null}
-          {fold('anchor', c.id === 'main' ? anchors.length : 0, i => ({ name: `⚓ ${anchors[i]!.title}`, dim: '', label: `Jump to ${anchors[i]!.title}`, press: jump(anchors[i]!) }))}
-          {fold('file', cardFiles.length, i => {
-            const { name, dir } = fileLabel(cardFiles[i]!.path)
-            return { name, dim: dir, label: `${opensInApp(cardFiles[i]!.path) ? 'Open' : 'Preview'} ${name}`, press: showFile(cardFiles[i]!.path) }
-          })}
-          {fold('link', cardLinks.length, i => {
-            const { text, host } = linkText(cardLinks[i]!)
-            const path = filePathOf(cardLinks[i]!.url)
-            return path === undefined ? { name: text, dim: host, label: text, href: cardLinks[i]!.url } : { name: text, dim: host, label: `Open ${text}`, press: () => openFile($, path) }
-          })}
+          {lists.length ? (
+            <Box flexDirection="column" marginTop={1}>
+              {lists}
+            </Box>
+          ) : null}
           <Text wrap="truncate-end">
             {/* The context bar on the left, the tag on the right: the used part in the card's color,
                 the rest dark, the percentage across both. */}
@@ -635,25 +637,19 @@ export const register: Register = (on, options) => {
       if (opensInApp(path)) return openFile($, path)
       const text = await $.fs.read(path).catch(() => undefined)
       if (typeof text !== 'string') return void (await $.ui.toast(`Cannot open ${fileLabel(path).name}: it is gone or too large.`))
-      await showPreview({ path, text: drawable(text) }, fileLabel(path).name)
+      await showPreview($, { path, text: drawable(text) }, fileLabel(path).name)
     }
 
-    const showPreview = async (shown: Preview, title: string) => {
-      await update($, preview, () => shown)
-      // A preview still open (left with Esc, now a tab) would only be retitled, never shown whole again: closed first.
-      if ((await $.ui.panes()).some(pane => pane.id === PREVIEW)) await $.ui.close({ id: PREVIEW })
-      await $.ui.open({ id: PREVIEW, title, placement: 'full', focus: true, closeOnEscape: true })
-    }
 
     // A press on a side question shows it with its answer.
     const showBtw = (entry: BtwEntry) => async () => {
-      await showPreview({ path: entry.question, text: drawable(entry.answer ?? ''), from: 'btw' }, 'btw')
+      await showPreview($, { path: entry.question, text: drawable(entry.answer ?? ''), from: 'btw' }, 'btw')
     }
 
-    // «ask aside» puts `/btw ` in the prompt box, to type the question after it.
+    // «side question» puts `/aside ` or `/btw ` in the prompt box, to type the question after it.
     const askAside = async () => {
-      const filled = await $.prompt.fill({ text: '/btw ' })
-      if (!filled.isFilled) await $.ui.toast('Type /btw and your question at the prompt.')
+      const filled = await $.prompt.fill({ text: show.aside ? '/aside ' : '/btw ' })
+      if (!filled.isFilled) await $.ui.toast(`Type ${show.aside ? '/aside' : '/btw'} and your question at the prompt.`)
     }
 
     // A press on an index entry scrolls the chat to the reply it lies in: allowed because the person pressed.
@@ -665,7 +661,7 @@ export const register: Register = (on, options) => {
       if (!moved.deny) return
       const section = await anchoredSection($, entry.title).catch(() => undefined)
       if (section === undefined) return void (await $.ui.toast(`Cannot jump there: ${moved.deny}`))
-      await showPreview({ path: entry.title, text: drawable(section), from: 'transcript' }, `\u2693 ${entry.title}`)
+      await showPreview($, { path: entry.title, text: drawable(section), from: 'transcript' }, `\u2693 ${entry.title}`)
     }
 
     const view = (agentId?: string) => async () => {
@@ -733,7 +729,7 @@ export const register: Register = (on, options) => {
             ),
           )
     const heights = [
-      ...(usage.length ? [limitsHeight(usage)] : []),
+      ...(usage.length || show.btw ? [limitsHeight(usage) + (show.btw ? 2 : 0)] : []),
       CARD_ROWS + fileRows('main') + mainCard.wrapped,
       ...entries.map((entry, i) => heightOf(show.activity, fileRows)(entry) + cards[i]!.wrapped),
     ]
@@ -770,7 +766,7 @@ export const register: Register = (on, options) => {
           ) : null}
         </Box>
         {[
-          ...(usage.length
+          ...(usage.length || show.btw
             ? [
                 <Box key="usage" flexDirection="column" marginTop={1}>
                   {usage.map((limit, i) => {
@@ -788,6 +784,14 @@ export const register: Register = (on, options) => {
                       </Box>
                     )
                   })}
+                  {show.btw ? (
+                    // Under the plan usage: text on the main color, so it reads as a button.
+                    <Box key="btw:askrow" flexDirection="row" marginTop={1}>
+                      <Button key="btw:ask" label="Ask a side question" plain onPress={askAside}>
+                        <Text backgroundColor={mainHue} color="#1e1e1e"> Side question </Text>
+                      </Button>
+                    </Box>
+                  ) : null}
                 </Box>,
               ]
             : []),
@@ -814,7 +818,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Box flexDirection="row">
-          <Text dimColor>{clip(shown.from === 'transcript' ? `\u2693 ${shown.path} · from the transcript` : shown.from === 'btw' ? `btw · ${shown.path}` : shown.path, width - 9)} </Text>
+          <Text dimColor>{clip(shown.from === 'transcript' ? `\u2693 ${shown.path} · from the transcript` : shown.from === 'btw' ? `aside · ${shown.path}` : shown.path, width - 9)} </Text>
           <Button key="close" label="Close the preview" role="dismiss" plain onPress={() => $.ui.close({ id: PREVIEW })}>
             <Text bold>[close]</Text>
           </Button>

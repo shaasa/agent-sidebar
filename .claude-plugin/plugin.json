@@ -1,6 +1,6 @@
 {
   "name": "agent-sidebar",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A tmux-style side pane that shows every subagent and teammate of the session as its own colored card: status, what it is doing, tool in use, model, context used, prompt cache, elapsed time, tokens, cost and the files and links (web pages and local files) each one gave, with a file preview, plus an index of the chat that jumps to each marked part of a reply",
   "author": {
     "name": "shaasa",
@@ -109,8 +109,14 @@
     "btw": {
       "type": "boolean",
       "title": "Side questions",
-      "description": "List on the main card the side questions asked with /btw, with their answers to read again, and an «ask aside» button that starts one.",
+      "description": "A «side question» button on the main card. It puts /btw at the prompt, or /aside with Side question memory on.",
       "default": true
+    },
+    "btw_memory": {
+      "type": "boolean",
+      "title": "Side question memory (more tokens)",
+      "description": "WARNING: keeping the memory can use more tokens than /btw. The button asks with /aside instead: each question is a model call of this mod that sends the conversation again, and its answer is kept and listed on the main card.",
+      "default": false
     },
     "open_at_start": {
       "type": "boolean",

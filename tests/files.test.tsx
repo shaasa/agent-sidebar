@@ -183,36 +183,51 @@ test('an entry older than the last summary shows its part from the transcript, r
   await shown.unmount()
 })
 
-test('a /btw question is kept with the answer its fork reports, and reads again in the preview', async ($, on) => {
-  on('clock.now', () => ({ value: 1000 }))
-  on('command.run', () => ({ text: '\u2442 forked cos-il-remo (b124)' }))
-  on('agent.spawn', () => ({ model: 'm', agentId: 'fork-1' }))
-  on('agent.report', () => ({ text: 'Un remo.' }))
-  on('ui.panes', () => ({ value: [] }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+for (const [name, reply, shownText] of [
+  ['keeps its answer', { isAnswered: true, text: 'Un remo.' }, 'Un remo.'],
+  ['says why there is none', { isAnswered: false, reason: 'nothing-to-fork' }, 'No answer: nothing-to-fork.'],
+] as const) {
+  test(`with btw_memory, a question asked with /aside ${name} and reads again in the preview`, { options: { btw_memory: true } }, async ($, on) => {
+    const clock = mock.clock(on, { now: 1000 })
+    on('model.fork', () => ({ value: reply as never }))
+    on('ui.panes', () => ({ value: [] }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    let filled = ''
+    on('prompt.fill', (_, e) => {
+      filled = e.text
+      return { isFilled: true }
+    })
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    await ui.press({ key: 'btw:ask' })
+    expect(filled).toBe('/aside ')
+    await ui.unmount()
+
+    await $.command.run({ command: 'aside', args: "cos'è il remo kepler" } as never)
+    await clock.advance(1)
+
+    const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    await again.press({ key: 'btw:main' })
+    await again.press({ key: 'btw:main:0' })
+    await again.unmount()
+    const shown = await $.ui.mount({ plugin: 'agent-sidebar', component: 'Pane', requestId: 'preview', props: { ...PANE.props, title: 'p', placement: 'full' }, surface: 'terminal' })
+    expect((await shown.find({ type: 'Text', text: /aside · / }))?.text).toContain("aside · cos'è il remo kepler")
+    expect(JSON.stringify(await shown.find({ type: 'Markdown' }))).toContain(shownText)
+    await shown.unmount()
+  })
+}
+
+test('without btw_memory the button fills /btw and no stored question is listed', async ($, on) => {
+  on('state.get', ($, e, next) => (e.key === 'btw' ? { value: { value: [{ question: 'vecchia', at: 1 }], version: 1 } } : next(e)))
   let filled = ''
   on('prompt.fill', (_, e) => {
     filled = e.text
     return { isFilled: true }
   })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /Btw \(0\)/ }))?.text).toContain('Btw (0)')
+  expect(await ui.find({ type: 'Text', text: /Side questions/ })).toBeUndefined()
   await ui.press({ key: 'btw:ask' })
   expect(filled).toBe('/btw ')
   await ui.unmount()
-
-  await $.command.run({ command: 'btw', args: "cos'è il remo kepler" } as never)
-  await $.agent.spawn({ tool_use_id: '', prompt: "cos'è il remo kepler", description: 'x', subagentType: 'fork', fork: true, background: true, parentModel: 'm' } as never)
-  await $.agent.report({ agentId: 'fork-1', subagentType: 'fork', status: 'completed', text: 'Un remo.' } as never)
-
-  const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await again.press({ key: 'btw:main' })
-  await again.press({ key: 'btw:main:0' })
-  await again.unmount()
-  const shown = await $.ui.mount({ plugin: 'agent-sidebar', component: 'Pane', requestId: 'preview', props: { ...PANE.props, title: 'p', placement: 'full' }, surface: 'terminal' })
-  expect((await shown.find({ type: 'Text', text: /btw · / }))?.text).toContain("btw · cos'è il remo kepler")
-  expect(JSON.stringify(await shown.find({ type: 'Markdown' }))).toContain('Un remo.')
-  await shown.unmount()
 })
 
 test('the main model is asked for anchors', async ($, on) => {
@@ -334,5 +349,11 @@ test('a narrow pane wraps the main card info, and the model moves under the titl
   on('state.get', ($, e, next) => (e.key in values ? { value: { value: values[e.key], version: 1 } } : next(e)))
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 24 }, surface: 'terminal' })
   for (const text of [/opus 5\.5/, /cache 4m 10s/, /\$1\.20 total/]) expect(await ui.find({ type: 'Text', text })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the side question button sits above the main card, on the main color', { options: { main_color: 'purple' } }, async $ => {
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(JSON.stringify(await ui.find({ key: 'btw:askrow' }))).toContain('"backgroundColor":"#b18cff"')
   await ui.unmount()
 })

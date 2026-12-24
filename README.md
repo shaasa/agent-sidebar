@@ -123,12 +123,17 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - Ask again for something already answered and Claude points to it with **`⚓ Title`** inside a sentence instead of writing it again: less to read, fewer tokens. Find it in the index.
 - How: the mod adds a short rule to Claude's system prompt, and reads the `⚓` lines of the main session's replies as they are drawn. Turn it off with the `index` option.
 
-### Side questions (/btw)
-- The main card has a **`▸ Btw (3)`** line: the side questions you asked with `/btw`, newest first, 8 at a time.
-- **Click one** to read it again with its answer in the preview: no scrolling back, no lost answer once the btw window is closed.
-- **`· ask aside`** on that line puts `/btw ` at the prompt: type the question after it.
-- The answer is the one of the fork that answers the question, or the command's own output when no fork starts. An answer shown only in the btw window, with no fork, cannot be read by a mod: that question shows `waiting`.
-- Turn it off with the `btw` option.
+### Side questions
+A **`Side question`** button sits above the main card, under the plan usage bars. The `btw_memory` option says what it asks with.
+
+| | `btw_memory` off (default) | `btw_memory` on |
+| --- | --- | --- |
+| The button puts at the prompt | `/btw `, Claude Code's own | `/aside `, this mod's |
+| Answers are kept | No: a mod cannot read the `/btw` window | Yes, under **`▸ Side questions (3)`** on the main card, newest first; click one to read it again |
+
+> ⚠️ **Keeping the memory can use more tokens than `/btw`**: each `/aside` sends the conversation again, at full price once the prompt cache has expired.
+
+`/aside` asks a fork of the conversation: same context, no tools, one model call per question. The answer opens in the preview when it is ready. Turn the button off with the `btw` option.
 
 ### Kept with the conversation
 - The **files**, **links**, **index** and **side questions** stay when the chat is summarized, when you resume the session and when the mod reloads.
@@ -214,7 +219,8 @@ Or edit `~/.claude/settings.json` by hand, under `pluginConfigs`:
 | `limits` | The plan usage bars above the main card | `true`, `false` | `true` |
 | `links` | The links each agent's replies gave: web pages and local files | `true`, `false` | `true` |
 | `index` | The chat index on the main card, and the rule that asks Claude for `⚓` anchors | `true`, `false` | `true` |
-| `btw` | The side questions asked with `/btw` on the main card, with their answers, and the `ask aside` button | `true`, `false` | `true` |
+| `btw` | The `Side question` button above the main card | `true`, `false` | `true` |
+| `btw_memory` | Ask with `/aside` instead of `/btw`, and keep the answers on the main card. **Can use more tokens** | `true`, `false` | `false` |
 | `open_at_start` | Open the pane as every session starts | `true`, `false` | `true` |
 | `star_hint` | `★ star · github` on the count line, to star the repository | `true`, `false` | `true` |
 | `files` | Which files each card lists, from those its agent wrote, edited or named by path in a reply | `all`, `markdown`, `off`, or extensions like `md, txt, html` | `all` |
@@ -268,7 +274,7 @@ claude plugin update agent-sidebar@agent-sidebar
 | `tool.call` | Notes which tool each agent starts and when it ends, and counts the calls, for the cards. After a `Write`, `Edit` or `NotebookEdit` that worked it notes the file's path, for the card's file list. It changes nothing in the call and never stops one. |
 | `turn.start`, `turn.complete` | Mark the main session as running or idle, for the main card. They change nothing in the turn. |
 | `command.run` (`/agent-sidebar`) | Opens the pane. |
-| `command.run` (`/btw`), `agent.spawn`, `agent.report` | With `btw` on: note the question you typed after `/btw`, the fork that answers it and that fork's report, for the Btw list. The command, the fork and the report go on unchanged. |
+| `command.run` (`/aside`) | With `btw_memory` on: keeps the question you typed, asks it to a fork of the conversation and keeps the answer. |
 | `ui.render` on `Pane` | Draws the pane, and the preview of the file you clicked. |
 | `session.compact` | With `index` on: notes when the main conversation is summarized, so a click on an older index entry reads that part from the transcript. The summary goes on unchanged. |
 | `prompt.compose` | With `index` on: adds a short section to the main session's system prompt asking Claude to mark parts of its replies with `⚓ Title`, and to point back to them instead of repeating. Nothing else in the prompt changes. |
@@ -295,7 +301,8 @@ Every call the mod makes, and what it does:
 | `$.ui.open`, `$.ui.panes` | Open the pane, and check whether it is open. | No |
 | `$.ui.resolve` | Gets the elements the pane is drawn with. | No |
 | `$.ui.view` | Switches the view to the agent whose card you clicked. | No |
-| `$.prompt.fill` | Puts `/btw ` at the prompt when you press `ask aside`. Only on your press. | No |
+| `$.prompt.fill` | Puts `/btw ` or `/aside ` at the prompt when you press `Side question`. Only on your press. | No |
+| `$.model.fork` | With `btw_memory` on, only for an `/aside` you typed: sends the conversation and your question to the session's model, the provider Claude Code already uses. | No |
 | `$.ui.toast` | Shows a short message inside Claude Code when that switch, or a preview, fails. | No |
 | `$.fs.read` | Reads the file you clicked, to preview it; and the session's transcript, in pieces, when you click an index entry the chat no longer shows. | No |
 | `$.fs.stat` | Checks that a path named in a reply is a file, to list it. It does not read the file. Also reads the transcript's size, to read it in pieces. | No |
