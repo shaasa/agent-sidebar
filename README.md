@@ -104,12 +104,12 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 - Choose which files show with the `files` option: all of them, only markdown, some extensions, or none.
 - A path in a reply counts when **the file exists**: absolute, from `~/`, or relative to the working directory. So a file made from the shell (`cat > x.md`, scripts) is listed once the agent names it.
 - References to a line, such as `logic.ts:42`, are left out. A path with spaces counts only inside backticks.
-- **PDFs, images and Office files** open in their own app instead of the preview (macOS and Linux).
+- **PDFs, images and Office files** open in their own app instead of the preview.
 
 ### Links each agent gave
 - Under the files, a **`▸ Links (5)`** line lists the **links** in the agent's replies, folded by default.
 - Each one is **clickable** and opens in the browser: no more scrolling a long chat to find an old one.
-- **Local files** count too: a `file:///…` link, or a markdown link to an absolute path such as `[report](/tmp/report.pdf)`. A press opens the file with its app (a PDF in Preview), with `open` on macOS and `xdg-open` on Linux. Bare paths in the text go under Files instead.
+- **Local files** count too: a `file:///…` link, or a markdown link to an absolute path such as `[report](/tmp/report.pdf)`. A press opens the file with its app (a PDF in Preview), with `open` on macOS, `xdg-open` on Linux and `rundll32 url.dll,FileProtocolHandler` on Windows. Bare paths in the text go under Files instead.
 - A file link shows the file name, or its label, with the folder dim beside it.
 - A markdown link shows its label, with the site dim beside it; a bare URL shows without `https://`.
 - Newest first, 8 at a time, a link given again moves to the top. Turn it off with the `links` option.
@@ -143,7 +143,7 @@ The main session's card shows the same kind of figures, from Claude Code's statu
 ### Star it from the pane
 - If agent-sidebar is useful to you, **a star on GitHub** helps others find it. The count line at the top of the pane ends with **`★ star · github`**.
 - **Press `★ star`** and the mod stars the repository through your own [GitHub CLI](https://cli.github.com) (`gh api -X PUT user/starred/shaasa/agent-sidebar`). It runs **only when you press it**.
-- **No `gh`**, or not signed in: the same press **opens the repository page** in your browser (macOS and Linux), and you star it there. The **`github`** link does the same anywhere.
+- **No `gh`**, or not signed in: the same press **opens the repository page** in your browser, and you star it there. The **`github`** link does the same anywhere.
 - Once starred from the pane it **disappears** for good. Starred on the page instead, or not interested: turn it off with the `star_hint` option.
 
 ### System notifications
@@ -185,7 +185,7 @@ In the desktop app, where `/plugin` does not run: click **+** next to the prompt
 
 ## Options
 
-Every part of the pane beyond status and time can be turned on or off. Set the options when you install, later in `/config`, or with the guided setup:
+Every option has a default and the pane works without setting any: if the install says options are "not yet set", you can skip it. Every part of the pane beyond status and time can be turned on or off. Set the options when you install, later in `/config`, or with the guided setup:
 
 ```
 /plugin configure agent-sidebar@agent-sidebar
@@ -304,8 +304,8 @@ Every call the mod makes, and what it does:
 | `$.ui.close` | Closes the preview. | No |
 | `$.ui.scroll` | Scrolls the chat to the reply of the index entry you clicked. | No |
 | `$.clock.after` | Notes a reply's `⚓` lines right after it is drawn. | No |
-| `$.process.run` | Runs `gh api -X PUT user/starred/shaasa/agent-sidebar` when you press `★ star`; if that fails, `open` (macOS) or `xdg-open` (Linux) with the repository page. Also `open`/`xdg-open` with a local file when you press its link, or a PDF, image or Office file in the file list. | Yes: your star, to GitHub, through your `gh`. Only on your press. |
-| `$.session.machine` | Reads the system's name, to pick `open` or `xdg-open`. | No |
+| `$.process.run` | Runs `gh api -X PUT user/starred/shaasa/agent-sidebar` when you press `★ star`; if that fails, the system's opener (`open` on macOS, `xdg-open` on Linux, `rundll32 url.dll,FileProtocolHandler` on Windows) with the repository page. Also the opener with a local file when you press its link, or a PDF, image or Office file in the file list. | Yes: your star, to GitHub, through your `gh`. Only on your press. |
+| `$.session.machine` | Reads the system's name, to pick the opener. | No |
 | `$.store.get`, `$.store.set` | Remember across sessions that you starred, to hide the star. | No |
 
 ## Develop

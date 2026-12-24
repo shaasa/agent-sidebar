@@ -289,6 +289,20 @@ test('without gh the star opens the repository page, and stays', async ($, on) =
   await ui.unmount()
 })
 
+test('on Windows the star opens the page with the system opener', async ($, on) => {
+  on('clock.now', () => ({ value: 1000 }))
+  on('session.machine', () => ({ value: { sysname: 'Windows_NT', release: '10.0.22621', machine: 'x86_64', packageManagers: [], runtimes: [] } }))
+  const runs: string[][] = []
+  on('process.run', (_, e) => {
+    runs.push([...e.argv])
+    return { value: { exitCode: e.argv[0] === 'gh' ? 1 : 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'star' })
+  expect(runs[1]).toEqual(['rundll32', 'url.dll,FileProtocolHandler', 'https://github.com/shaasa/agent-sidebar'])
+  await ui.unmount()
+})
+
 test('a file a reply names by path goes on the card when it exists; a written one keeps its place', async ($, on) => {
   on('tool.call', () => ({ result: {} }))
   on('clock.now', () => ({ value: 1000 }))

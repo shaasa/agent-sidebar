@@ -39,7 +39,6 @@ const REPO = 'shaasa/agent-sidebar'
 async function star($: EngineInterface) {
   const ran = await $.process.run(['gh', 'api', '-X', 'PUT', `user/starred/${REPO}`]).catch(() => undefined)
   if (ran?.exitCode !== 0) {
-    // shortcut: macOS and Linux openers only; elsewhere the github link beside the star opens the page.
     const opened = await openWith($, `https://github.com/${REPO}`)
     return void (await $.ui.toast(opened ? 'gh is not signed in: star it on the page just opened.' : 'gh is not signed in: press github to star it on the page.'))
   }
@@ -49,10 +48,13 @@ async function star($: EngineInterface) {
   await $.ui.toast('Starred. Thank you!')
 }
 
-// Opens a URL or a file with the system's own app: whether it did (macOS and Linux only).
+// The system's own opener for a URL or a file. On Windows not `cmd /c start`: cmd would read the `&` of a URL as a new command.
+const OPENER: Record<string, string[]> = { Darwin: ['open'], Linux: ['xdg-open'], Windows_NT: ['rundll32', 'url.dll,FileProtocolHandler'] }
+
+// Opens a URL or a file with the system's own app: whether it did.
 async function openWith($: EngineInterface, target: string): Promise<boolean> {
-  const opener = { Darwin: 'open', Linux: 'xdg-open' }[(await $.session.machine().catch(() => undefined))?.sysname ?? '']
-  const ran = opener ? await $.process.run([opener, target]).catch(() => undefined) : undefined
+  const opener = OPENER[(await $.session.machine().catch(() => undefined))?.sysname ?? '']
+  const ran = opener ? await $.process.run([...opener, target]).catch(() => undefined) : undefined
   return ran?.exitCode === 0
 }
 
